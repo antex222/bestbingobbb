@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const { randomInt } = require("crypto");
 const { Server } = require("socket.io");
 const TelegramBot = require("node-telegram-bot-api");
-const { makeCardForNumber, hasBingo } = require("./lib/game");
+const { MAX_CARDS_PER_PLAYER, makeCardForNumber, hasBingo, cardPurchaseError } = require("./lib/game");
 const { createRound, startRound, drawBall, settleRound, advanceRound } = require("./lib/round-engine");
 const { WalletStore } = require("./lib/wallet-store");
 
@@ -96,7 +96,7 @@ function publicRoom() {
     prize: room.prizePool,
     lobbyEndsAt: room.lobbyEndsAt,
     nextDrawAt: room.nextDrawAt,
-    players: Object.values(room.players).map(({ id, name, cardNo }) => ({ id, name, cardNo }))
+    players: Object.values(room.players).map(({ ownerId, name, cardNo }) => ({ id: ownerId, name, cardNo }))
   };
 }
 
@@ -106,6 +106,10 @@ function broadcast() {
 
 function roomPlayers() {
   return Object.values(room.players);
+}
+
+function playerCount() {
+  return new Set(roomPlayers().map((player) => player.ownerId)).size;
 }
 
 function settleWinners(winners, prizeEach) {
@@ -119,7 +123,7 @@ function settleWinners(winners, prizeEach) {
 function refundPlayers(reason) {
   if (room.resolved) return;
   for (const player of roomPlayers()) {
-    wallets.post(player.walletId, "main", STAKE, "refund", reason);
+    wallets.post(player.walletId, player.walletKind, STAKE, "refund", reason);
   }
   room.resolved = true;
 }
@@ -157,7 +161,7 @@ function runRoundTick() {
 }
 
 function startWaitingRound() {
-  const started = startRound(room, roomPlayers().length, Date.now(), ROUND_CONFIG);
+  const started = startRound(room, playerCount(), Date.now(), ROUND_CONFIG);
   if (!started && room.status === "cancelled") {
     refundPlayers("Round cancelled: minimum player count was not reached");
   }
@@ -209,28 +213,36 @@ io.on("connection", (socket) => {
   socket.on("room:join", ({ name, cardNo } = {}) => {
     const walletUser = socketPlayer(socket);
     const playerKey = String(walletUser.id);
-    const existing = room.players[playerKey];
+    const existing = roomPlayers().filter((player) => player.ownerId === playerKey);
     socket.join(room.code);
     socketPlayers.set(socket.id, playerKey);
-    if (existing) {
-      existing.socketId = socket.id;
-      socket.emit("room:joined", { room: publicRoom(), card: existing.card });
+    if (cardNo === undefined && existing.length) {
+      existing.forEach((player) => { player.socketId = socket.id; });
+      socket.emit("room:joined", {
+        room: publicRoom(),
+        cards: existing.map(({ cardNo: number, card }) => ({ cardNo: number, card })),
+        playerId: playerKey,
+      });
       return;
     }
-    if (room.status !== "waiting" || cardNo === undefined) {
+    if (room.status !== "waiting") {
       socket.emit("room:update", publicRoom());
-      if (cardNo !== undefined && room.status !== "waiting") {
-        socket.emit("room:error", { message: "The round is already in progress. Join the next lobby." });
-      }
+      if (cardNo !== undefined) socket.emit("room:error", { message: "The round is already in progress. Join the next lobby." });
+      return;
+    }
+    if (cardNo === undefined) {
+      socket.emit("room:update", publicRoom());
       return;
     }
     const number = Number(cardNo);
-    if (!Number.isInteger(number) || number < 1 || number > CARD_POOL) {
-      socket.emit("room:error", { message: `Pick a card between 1 and ${CARD_POOL}.` });
-      return;
-    }
-    if (roomPlayers().some((player) => player.cardNo === number)) {
-      socket.emit("room:error", { message: "That card was just taken. Pick another." });
+    const purchaseError = cardPurchaseError(
+      number,
+      existing,
+      new Set(roomPlayers().map((player) => player.cardNo)),
+      CARD_POOL
+    );
+    if (purchaseError) {
+      socket.emit("room:error", { message: purchaseError });
       return;
     }
     const balances = wallets.balances(walletUser.id);
@@ -242,44 +254,52 @@ io.on("connection", (socket) => {
       return;
     }
     const player = {
-      id: playerKey,
+      id: `${playerKey}:${number}`,
+      ownerId: playerKey,
       walletId: walletUser.id,
+      walletKind: kind,
       socketId: socket.id,
       name: String(name || walletUser.name || "Player").trim().slice(0, 30) || "Player",
       cardNo: number,
       card: makeCardForNumber(number),
       claim: false,
     };
-    room.players[playerKey] = player;
+    room.players[player.id] = player;
     room.totalStakes += STAKE;
     room.prizePool = Math.floor(room.totalStakes * (100 - HOUSE_PERCENT) / 100);
-    socket.emit("room:joined", { room: publicRoom(), card: player.card });
+    const cards = roomPlayers().filter((entry) => entry.ownerId === playerKey)
+      .map(({ cardNo: cardNumber, card }) => ({ cardNo: cardNumber, card }));
+    socket.emit("room:joined", { room: publicRoom(), cards, playerId: playerKey });
     broadcast();
   });
 
   socket.on("room:leave", () => {
-    const player = room.players[socketPlayers.get(socket.id)];
-    if (!player || room.status !== "waiting") {
+    const ownerId = socketPlayers.get(socket.id);
+    const players = roomPlayers().filter((player) => player.ownerId === ownerId);
+    if (!players.length || room.status !== "waiting") {
       socket.emit("room:error", { message: "You can only leave during the lobby." });
       return;
     }
-    wallets.post(player.walletId, "main", STAKE, "refund", "Left lobby");
-    room.totalStakes = Math.max(0, room.totalStakes - STAKE);
+    for (const player of players) {
+      wallets.post(player.walletId, player.walletKind, STAKE, "refund", "Left lobby");
+      delete room.players[player.id];
+    }
+    room.totalStakes = Math.max(0, room.totalStakes - STAKE * players.length);
     room.prizePool = Math.floor(room.totalStakes * (100 - HOUSE_PERCENT) / 100);
-    delete room.players[player.id];
     socketPlayers.delete(socket.id);
     socket.emit("room:left");
     broadcast();
   });
 
   socket.on("room:claim", () => {
-    const player = room.players[socketPlayers.get(socket.id)];
-    if (!player || room.status !== "playing" || room.winner) {
+    const ownerId = socketPlayers.get(socket.id);
+    const ownedCards = roomPlayers().filter((player) => player.ownerId === ownerId);
+    if (!ownedCards.length || room.status !== "playing" || room.winner) {
       socket.emit("room:claim-result", { valid: false, message: "Bingo can only be claimed during play." });
       return;
     }
     const winners = roomPlayers().filter((entry) => hasBingo(entry.card, room.calledNumbers));
-    if (!winners.includes(player)) {
+    if (!winners.some((player) => player.ownerId === ownerId)) {
       socket.emit("room:claim-result", { valid: false, message: "No valid Bingo pattern yet." });
       return;
     }

@@ -115,34 +115,172 @@
     input:focus { border-color:var(--purple) }
     @media(min-width:400px) { .card-picker { grid-template-columns:repeat(10,1fr) } }
     @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.035)} }
+    :root {
+      color-scheme:light;
+      --bg:#f0f1f6; --surface:#fff; --card:#f1f2f6; --border:#d9dce5;
+      --purple:#2d4dce; --purple2:#4969e5; --orange:#e2ac32; --green:#499b59;
+      --red:#c93636; --gold:#e2ac32; --text:#202635; --muted:#858b99;
+      --B:#2d4dce; --I:#c93636; --N:#e2ac32; --G:#499b59; --O:#8137d4;
+    }
+    body { background:var(--bg); color:var(--text) }
+    .app { max-width:760px }
+    .brand { gap:10px; padding:14px 14px 12px; background:#202833; border:0 }
+    .game-brand { display:flex; align-items:center; gap:10px }
+    .game-brand > span { display:grid; width:38px; height:38px; place-items:center; border-radius:12px; background:linear-gradient(140deg,#f7d96b,#f2a640); color:#36291a; font-size:20px; font-weight:900; box-shadow:0 3px 12px #f4ca5840 }
+    .brand h1 { font-size:19px; color:#fff; text-transform:uppercase }
+    .brand-actions { gap:5px }
+    .icon-button { min-height:34px; padding:6px 9px; background:#303946; color:#fff }
+    #connection { background:#303946 }
+    .metrics { grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; width:auto; flex:1 }
+    .metric { height:auto; min-height:42px; padding:2px 0; border:0; border-radius:0; background:none; text-align:left }
+    .metric span { color:#aab1bf; font-size:10px; font-weight:750; letter-spacing:.08em }
+    .metric b { margin-top:1px; color:#fff; font-size:19px; font-weight:850 }
+    .metric:first-child b { color:#5bb56b }
+    #metricBet,#metricGameId { display:none }
+    #view { padding:10px }
+    #game { padding:0; background:transparent; border:0; box-shadow:none }
+    #game-grid { grid-template-columns:minmax(0, .39fr) minmax(0, .61fr); gap:8px }
+    #game-grid .wallet { display:none }
+    #game-grid .master-board { grid-column:1; grid-row:1; margin:0; padding:4px; background:transparent; border:0 }
+    #game-grid .game-right { grid-column:2; grid-row:1; padding-top:74px }
+    .master-col .col-hdr { padding:5px 0; border:0; border-radius:5px; color:#fff!important; font-size:15px }
+    .master-col:nth-child(1) .col-hdr { background:var(--B) }
+    .master-col:nth-child(2) .col-hdr { background:var(--I) }
+    .master-col:nth-child(3) .col-hdr { background:var(--N) }
+    .master-col:nth-child(4) .col-hdr { background:var(--G) }
+    .master-col:nth-child(5) .col-hdr { background:var(--O) }
+    .master-cell { aspect-ratio:1.04; margin:1px 0; border:1px solid #dfe1e8; border-radius:5px; color:#252b39; background:#fff; font-size:clamp(10px,3vw,16px); box-shadow:0 1px 2px #17203312 }
+    .master-cell.called,.master-cell.latest { color:#fff; background:var(--ball-color) }
+    .master-cell.latest { box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ball-color) }
+    #game-grid .game-right .call-row { position:absolute; top:97px; right:max(14px,calc((100vw - 760px)/2 + 14px)); width:calc(min(760px,100vw) - 28px); justify-content:flex-start; min-height:0; padding:0; border:0; background:transparent; pointer-events:none }
+    .caller { position:absolute; top:0; right:0; z-index:2; pointer-events:auto }
+    #game-grid .game-right .current { width:94px; height:94px; border:5px solid #fff; outline:3px solid #d5d9e3; background:var(--ball-color); color:#fff; box-shadow:0 3px 12px #17203330; font-size:25px }
+    #game-grid .game-right .current .ball-letter { margin:0; font-size:25px }
+    #game-grid .game-right .current .ball-number { font-size:25px }
+    .recent { position:absolute; top:5px; left:38%; width:40%; justify-content:flex-start; overflow:hidden }
+    #game-grid .game-right .ball-sm { width:38px; height:38px; color:#fff; font-size:9px }
+    #game-grid .game-right .ball-sm b { font-size:12px }
+    .player-card { margin:0; padding:8px; background:#fff; border:1px solid #d9dce5; border-radius:14px; box-shadow:0 2px 8px #17203312 }
+    .card-hdr { gap:4px; margin-bottom:3px }
+    .card-hdr span { padding:7px 2px; border-radius:7px; color:#fff!important; font-size:17px }
+    .card-hdr span:nth-child(1) { background:var(--B) }
+    .card-hdr span:nth-child(2) { background:var(--I) }
+    .card-hdr span:nth-child(3) { background:var(--N) }
+    .card-hdr span:nth-child(4) { background:var(--G) }
+    .card-hdr span:nth-child(5) { background:var(--O) }
+    .card-row { gap:4px; margin-bottom:4px }
+    .card-cell { min-width:0; border:1px solid #d9dce5; border-radius:8px; background:#f1f2f6; font-size:clamp(12px,4vw,25px); box-shadow:0 1px 3px #17203312 }
+    .card-cell.marked { border-color:#c93636; background:#c93636; color:#fff }
+    .card-cell.free { border-color:var(--B); background:var(--B); color:#fff; font-size:20px }
+    .player-cards { display:grid; min-width:0; gap:9px; margin:0 }
+    .owned-card { min-width:0; margin:0; padding:8px; border:1px solid #d9dce5; border-radius:14px 14px 0 0; background:#fff; box-shadow:0 2px 8px #17203312 }
+    .owned-card .bingo-btn { position:relative; min-height:48px; margin:0; padding:8px 40px 8px 8px; border-radius:0 0 14px 14px; background:#2d4dce; color:#fff; font-size:20px; font-style:italic }
+    .owned-card .bingo-btn:disabled { opacity:1 }
+    .owned-card .bingo-btn::after { content:attr(data-card); position:absolute; top:8px; right:10px; color:#dce4ff; font-size:11px; font-style:normal }
+    .add-card-button { width:100%; min-height:38px; border:1px dashed #8290b0; border-radius:10px; background:#fff; color:#2d4dce; font-weight:750 }
+    .game-right { min-width:0 }
+    .watching-only { min-height:190px; border-radius:12px }
+    .bottom-actions { display:none }
+    .mode-row { display:flex; align-items:center; justify-content:flex-end; gap:8px; min-height:32px; margin:0 3px 4px; color:var(--muted); font-size:11px; letter-spacing:.04em }
+    #automaticButton { width:42px; height:23px; padding:2px; border:0; border-radius:99px; background:#b9bfca; text-align:left }
+    #automaticButton::after { content:""; display:block; width:19px; height:19px; border-radius:50%; background:#fff; box-shadow:0 1px 3px #0003; transition:transform .15s }
+    #automaticButton.active { background:var(--B) }
+    #automaticButton.active::after { transform:translateX(19px) }
+    .lobby { background:#fff; color:var(--text) }
+    .card-picker button { background:#f1f2f6; color:var(--text) }
+    .card-picker button.taken { background:#f7dada; color:#a32e2e }
+    .card-picker button.sel { background:var(--B); color:#fff }
+    .primary,.gold { background:var(--B); color:#fff }
+    #message { background:var(--bg); color:#2d4dce }
+    .lobby { padding:12px; border:0; border-radius:18px; box-shadow:none }
+    .lobby h2 { margin:4px 0; color:#202635; font-size:20px }
+    .lobby-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; margin:10px 0 12px }
+    .lobby-stat { display:flex; min-width:0; min-height:54px; flex-direction:column; justify-content:center; padding:6px; border:1px solid #465163; border-radius:12px; background:#344052; color:#fff; text-align:center }
+    .lobby-stat small { overflow:hidden; color:#aab1bf; font-size:9px; font-weight:800; letter-spacing:.06em; text-overflow:ellipsis }
+    .lobby-stat strong { overflow:hidden; margin-top:3px; font-size:15px; font-weight:850; text-overflow:ellipsis; white-space:nowrap }
+    .lobby-stat.room-stat { background:linear-gradient(135deg,#f7df83,#efc953); color:#242635 }
+    .lobby-stat.room-stat small { color:#8d7131 }
+    .lobby-stat.time-stat small { color:#e87882 }
+    .lobby-stat.balance-stat { background:#4ba15d; border-color:#4ba15d }
+    .lobby-stat.balance-stat small { color:#d5f0d9 }
+    .card-picker { max-height:none; grid-template-columns:repeat(8,minmax(0,1fr)); gap:6px; margin:10px 0 14px; padding:0 }
+    .card-picker button { aspect-ratio:1.45; border:0; border-radius:999px; background:#fff; box-shadow:0 2px 6px #18253b16; font-size:15px; font-weight:850 }
+    .card-picker button:disabled,.card-picker button.taken { background:#d9deea; color:#aeb6c8 }
+    .card-picker button.sel { background:#2d4dce; color:#fff; transform:none }
+    .ticket-slots { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; margin:10px -12px 0; padding:16px; border-radius:24px 24px 0 0; background:#fff; box-shadow:0 -4px 18px #17203312 }
+    .ticket-slot { display:flex; min-height:100px; flex-direction:column; align-items:center; justify-content:center; gap:8px; border:1px dashed #b9c1d1; border-radius:20px; background:#f1f2f6; color:#9aa3b5 }
+    .ticket-slot b { font-size:28px; line-height:1 }
+    .ticket-slot strong { font-size:12px; letter-spacing:.04em }
+    .ticket-slot.selected { border-style:solid; border-color:#2d4dce; color:#2d4dce }
+    #joinButton { margin-top:10px }
+    .winner-overlay { position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; padding:18px; background:#111827b8 }
+    .winner-sheet { position:relative; width:min(100%,560px); max-height:90vh; overflow:auto; padding:24px 18px 18px; border:5px solid #f0cc48; border-radius:30px; background:#fff; color:#202635; text-align:center; box-shadow:0 12px 35px #0004 }
+    .winner-close { position:absolute; top:8px; right:12px; width:34px; height:34px; border:0; border-radius:50%; background:#f0f1f6; color:#555d6b; font-size:24px }
+    .trophy { margin:4px auto 8px; font-size:60px }
+    .winner-sheet h2 { margin:8px 0 18px; color:#315c42; font-size:25px; font-style:italic }
+    .winner-prize { display:grid; gap:7px; margin:10px 0 14px; padding:14px; border:1px solid #e7cd67; border-radius:18px; background:#fff0bd }
+    .winner-prize small { color:#8e7541; font-weight:850; letter-spacing:.08em }
+    .winner-prize strong { color:#9b6b16; font-size:24px }
+    .winner-card { padding:10px; border:1px solid #d9dce5; border-radius:16px }
+    .winner-card:empty { display:none }
+    .winner-card .card-cell { font-size:clamp(16px,5vw,28px) }
+    .next-round { margin-top:14px; padding:12px; border-radius:999px; background:#f4d24c; color:#382b0f; font-weight:850 }
+    @media(max-width:390px) {
+      .brand { padding-inline:10px }
+      .brand-actions { gap:3px }
+      .icon-button { padding-inline:7px }
+      #connection { display:none }
+      #game-grid .game-right .call-row { right:10px; width:calc(100vw - 20px) }
+      #game-grid .game-right { padding-top:68px }
+      #game-grid .game-right .current { width:84px; height:84px; font-size:22px }
+      #game-grid .game-right .current .ball-letter,#game-grid .game-right .current .ball-number { font-size:22px }
+    }
+    @media(max-width:430px) {
+      #languageButton,#soundButton { display:none }
+      .brand h1 { font-size:17px }
+      .lobby-stat { min-height:50px; padding:4px }
+      .lobby-stat strong { font-size:13px }
+      .card-picker { gap:5px }
+      .card-picker button { font-size:13px }
+    }
   </style>
 </head>
 <body>
 <main class="app">
   <div class="brand">
     <div class="brand-main">
-    <h1>BestBingo</h1>
+    <div class="game-brand"><span aria-hidden="true">B</span><h1>BestBingo</h1></div>
     <div class="brand-actions">
         <button id="languageButton" class="icon-button">አማ</button>
         <button id="soundButton" class="icon-button" type="button" aria-label="Mute sound" title="Mute sound">🔊</button>
+        <button id="refreshButton" class="icon-button" type="button" aria-label="Refresh" title="Refresh">↻</button>
         <button id="walletButton" class="icon-button">Wallet</button>
         <span id="connection">Connecting</span>
     </div>
     </div>
     <div class="metrics">
-        <div class="metric"><span>Game ID</span><b id="metricGameId">--</b></div>
-        <div class="metric"><span>Players</span><b id="playersCountTop">0</b></div>
-        <div class="metric"><span>Bet</span><b id="metricBet">10</b></div>
-        <div class="metric"><span>Prize</span><b id="metricPrize">0</b></div>
-        <div class="metric"><span>Called</span><b id="callCountTop">0</b></div>
+        <div class="metric"><span>DERASH</span><b id="metricPrize">0</b></div>
+        <div class="metric"><span>BALLS</span><b id="callCountTop">0/75</b></div>
+        <div class="metric"><span>PLAYERS</span><b id="playersCountTop">0</b></div>
+        <span id="metricGameId" class="hidden">--</span><span id="metricBet" class="hidden">10</span>
     </div>
   </div>
 
   <div id="view">
   <section id="lobby" class="card lobby hidden">
-    <h2>Choose a card</h2>
+    <h2>Choose your card</h2>
     <p id="lobbyInfo">The round is waiting</p>
+    <div class="lobby-stats">
+      <div class="lobby-stat room-stat"><small>ROOM</small><strong id="lobbyRoom">BESTBINGO</strong></div>
+      <div class="lobby-stat"><small>SOLD</small><strong id="lobbySold">0</strong></div>
+      <div class="lobby-stat time-stat"><small>TIME</small><strong id="lobbyTime">--</strong></div>
+      <div class="lobby-stat balance-stat"><small>BALANCE</small><strong id="lobbyBalance">0.00 ETB</strong></div>
+    </div>
     <div id="cardPicker" class="card-picker"></div>
+    <div class="ticket-slots">
+      <div id="ticketSlot1" class="ticket-slot"><b>＋</b><strong>SLOT 1 EMPTY</strong></div>
+      <div id="ticketSlot2" class="ticket-slot"><b>＋</b><strong>SLOT 2 EMPTY</strong></div>
+    </div>
     <button id="joinButton" class="gold">Buy card</button>
   </section>
 
@@ -161,17 +299,14 @@
     </div>
     <div class="recent"><span class="recent-label">Recent calls</span><span id="recentCalls"></span></div>
     </div>
-    <div id="playerCard" class="player-card"></div>
-    <button id="claimButton" class="bingo-btn waiting" style="margin-top:12px" disabled>Claim Bingo</button>
+    <div class="mode-row"><strong id="modeLabel">AUTOMATIC</strong><button id="automaticButton" type="button" aria-label="Toggle automatic calls"></button></div>
+    <div id="playerCard" class="player-cards"></div>
+    <button id="addCardButton" class="add-card-button hidden" type="button">＋ Add second card</button>
     </div>
     </div>
   </section>
   </div>
   <p id="message" role="status"></p>
-  <nav class="bottom-actions">
-    <button id="refreshButton" type="button">Refresh</button>
-    <button id="automaticButton" type="button">Automatic</button>
-  </nav>
 </main>
 
 <aside id="walletDrawer" class="drawer hidden">
@@ -188,13 +323,24 @@
   </div>
 </aside>
 
+<aside id="winnerModal" class="winner-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="winnerTitle">
+  <section class="winner-sheet">
+    <button id="closeWinner" class="winner-close" aria-label="Close winner announcement">×</button>
+    <div class="trophy" aria-hidden="true">🏆</div>
+    <h2 id="winnerTitle">Bingo!</h2>
+    <div class="winner-prize"><small>TOTAL PRIZE POOL</small><strong id="winnerPrize">0 ETB</strong></div>
+    <div id="winnerCard" class="winner-card"></div>
+    <div class="next-round">ROUND COMPLETE</div>
+  </section>
+</aside>
+
 <script>
 const tg = window.Telegram?.WebApp;
 tg?.expand();
-tg?.setHeaderColor("#24134e");
+tg?.setHeaderColor("#202833");
 const $ = (id) => document.getElementById(id);
 const socket = io({ auth: { initData: tg?.initData || "" } });
-const state = { room:null, card:null, joined:false, selectedCard:null, wallet:null };
+const state = { room:null, cards:[], userId:null, joined:false, addingCard:false, selectedCards:[], wallet:null };
 
 function letter(number) { return number <= 15 ? "B" : number <= 30 ? "I" : number <= 45 ? "N" : number <= 60 ? "G" : "O"; }
 function etb(cents) { return `${(cents / 100).toFixed(2)} ETB`; }
@@ -229,13 +375,41 @@ function buildPicker(room) {
     if (taken.has(number)) button.classList.add("taken");
     button.disabled = taken.has(number);
     button.onclick = () => {
-      state.selectedCard = number;
-      [...$("cardPicker").children].forEach((item) => item.classList.remove("sel"));
-      button.classList.add("sel");
-      $("joinButton").textContent = `Buy card #${number}`;
+      const selectedIndex = state.selectedCards.indexOf(number);
+      if (selectedIndex >= 0) {
+        state.selectedCards.splice(selectedIndex, 1);
+      } else if (state.cards.length + state.selectedCards.length < 2) {
+        state.selectedCards.push(number);
+      } else {
+        $("message").textContent = "You can buy up to 2 cards in each round.";
+        return;
+      }
+      button.classList.toggle("sel", state.selectedCards.includes(number));
+      updateTicketSlots();
     };
+    button.classList.toggle("sel", state.selectedCards.includes(number));
     $("cardPicker").appendChild(button);
   }
+  updateTicketSlots();
+}
+
+function updateTicketSlots() {
+  const owned = state.cards.map(({ cardNo }) => cardNo);
+  for (let index = 0; index < 2; index += 1) {
+    const slot = $(`ticketSlot${index + 1}`);
+    const label = slot.querySelector("strong");
+    const cardNo = owned[index] ?? state.selectedCards[index - owned.length];
+    const isOwned = index < owned.length;
+    slot.classList.toggle("selected", cardNo !== undefined);
+    label.textContent = cardNo === undefined
+      ? `SLOT ${index + 1} EMPTY`
+      : `CARD #${cardNo} ${isOwned ? "OWNED" : "SELECTED"}`;
+  }
+  const count = state.selectedCards.length;
+  $("joinButton").disabled = count === 0;
+  $("joinButton").textContent = count
+    ? `Buy ${count === 1 ? "card" : `${count} cards`}`
+    : state.cards.length ? "Select another card" : "Select your cards";
 }
 
 function renderRoom(room) {
@@ -243,25 +417,32 @@ function renderRoom(room) {
   const previousStatus = isNewRound ? null : state.room?.status;
   if (isNewRound) {
     state.joined = false;
-    state.card = null;
-    state.selectedCard = null;
+    state.cards = [];
+    state.addingCard = false;
+    state.selectedCards = [];
     $("game").classList.add("hidden");
+    $("winnerModal").classList.add("hidden");
     walletRefresh();
   }
   const previous = state.room?.calledNumbers?.at(-1);
   state.room = room;
+  document.querySelector(".brand .metrics").classList.toggle("hidden", room.status === "waiting" && !state.joined);
+  renderLobbyStats(room);
   if (previousStatus === "waiting" && room.status === "playing") {
     window.bestBingoVoice.playStart();
   }
-  if ($("playersCount")) $("playersCount").textContent = room.players.length;
-  if ($("playersCountTop")) $("playersCountTop").textContent = room.players.length;
+  const playersCount = new Set(room.players.map((player) => player.id)).size;
+  if ($("playersCount")) $("playersCount").textContent = playersCount;
+  if ($("playersCountTop")) $("playersCountTop").textContent = playersCount;
   if ($("callCount")) $("callCount").textContent = room.calledNumbers.length;
-  if ($("callCountTop")) $("callCountTop").textContent = room.calledNumbers.length;
+  if ($("callCountTop")) $("callCountTop").textContent = `${room.calledNumbers.length}/75`;
   if ($("prize")) $("prize").textContent = etb(room.prize || 0);
-  if ($("metricPrize")) $("metricPrize").textContent = ((room.prize || 0) / 100).toFixed(0);
+  if ($("metricPrize")) $("metricPrize").textContent = `${((room.prize || 0) / 100).toLocaleString()} ETB`;
   if ($("metricGameId")) $("metricGameId").textContent = room.gameId || room.code || "--";
   if ($("metricBet")) $("metricBet").textContent = ((room.stake || 1000) / 100).toFixed(0);
   $("roundStatus").textContent = room.status.toUpperCase();
+  $("modeLabel").textContent = room.autoCall ? "AUTOMATIC" : "MANUAL";
+  $("automaticButton").classList.toggle("active", Boolean(room.autoCall));
   const called = room.calledNumbers;
   const last = called.at(-1);
   const currentLetter = last ? letter(last) : null;
@@ -285,21 +466,26 @@ function renderRoom(room) {
     cell.classList.toggle("called", isCalled);
     cell.classList.toggle("latest", isCalled && number === last);
   }
-  const hasBingo = cardHasBingo(state.card, called);
-  $("claimButton").disabled = room.status !== "playing" || !hasBingo;
-  $("claimButton").classList.toggle("ready", room.status === "playing" && hasBingo);
-  $("claimButton").classList.toggle("waiting", room.status !== "playing" || !hasBingo);
+  for (const card of state.cards) {
+    const button = $("playerCard").querySelector(`[data-card-no="${card.cardNo}"] .bingo-btn`);
+    if (!button) continue;
+    const hasBingo = cardHasBingo(card.card, called);
+    button.disabled = room.status !== "playing" || !hasBingo;
+    button.classList.toggle("ready", room.status === "playing" && hasBingo);
+    button.classList.toggle("waiting", room.status !== "playing" || !hasBingo);
+  }
+  $("addCardButton").classList.toggle("hidden", room.status !== "waiting" || !state.joined || state.cards.length >= 2);
   if (room.winner) {
     const winners = Array.isArray(room.winner) ? room.winner : [room.winner];
     $("currentCall").querySelector(".ball-letter").textContent = "WIN";
-    $("currentCall").querySelector(".ball-number").textContent = winners.map((winner) => winner.name).join(", ");
+    $("currentCall").querySelector(".ball-number").textContent = [...new Set(winners.map((winner) => winner.name))].join(", ");
     $("currentCall").classList.add("winner");
   } else $("currentCall").classList.remove("winner");
 
-  if (room.status === "waiting" && !state.joined) {
+  if (room.status === "waiting" && (!state.joined || state.addingCard)) {
     $("lobby").classList.remove("hidden");
     $("game").classList.add("hidden");
-    $("lobbyInfo").textContent = `${room.players.length} player${room.players.length === 1 ? "" : "s"} · Card costs ${etb(room.stake)}`;
+    $("lobbyInfo").textContent = `${playersCount} player${playersCount === 1 ? "" : "s"} · Card costs ${etb(room.stake)}`;
     buildPicker(room);
   } else {
     $("lobby").classList.add("hidden");
@@ -308,38 +494,61 @@ function renderRoom(room) {
   if (state.joined || room.status !== "waiting") renderCard();
 }
 
+function renderLobbyStats(room) {
+  $("lobbyRoom").textContent = room.gameId || room.code || "BESTBINGO";
+  $("lobbySold").textContent = room.players.length;
+  const seconds = Math.max(0, Math.ceil(((room.lobbyEndsAt || Date.now()) - Date.now()) / 1000));
+  $("lobbyTime").textContent = room.status === "waiting" ? `${seconds}s` : "LIVE";
+  $("lobbyBalance").textContent = state.wallet ? etb(state.wallet.main) : "0.00 ETB";
+}
+
 function renderCard() {
   const wrap = $("playerCard");
   wrap.replaceChildren();
-  if (!state.card) {
+  if (!state.cards.length) {
     wrap.classList.add("watching-only");
     wrap.textContent = "Watching this round — join the next lobby to buy a card.";
     return;
   }
   wrap.classList.remove("watching-only");
-  const header = document.createElement("div");
-  header.className = "card-hdr";
-  for (const letter of bingoLetters) {
-    const label = document.createElement("span");
-    label.textContent = letter;
-    label.style.color = `var(--${letter})`;
-    header.appendChild(label);
-  }
-  wrap.appendChild(header);
   const called = state.room?.calledNumbers || [];
-  for (let row = 0; row < 5; row++) {
-    const rowEl = document.createElement("div");
-    rowEl.className = "card-row";
-    for (let column = 0; column < 5; column++) {
-      const number = state.card[row * 5 + column];
-      const cell = document.createElement("div");
-      cell.className = "card-cell";
-      if (number === "FREE") cell.classList.add("free");
-      else if (called.includes(number)) cell.classList.add("marked");
-      cell.textContent = number;
-      rowEl.appendChild(cell);
+  for (const ticket of state.cards) {
+    const panel = document.createElement("section");
+    panel.className = "owned-card";
+    panel.dataset.cardNo = ticket.cardNo;
+    const header = document.createElement("div");
+    header.className = "card-hdr";
+    for (const letter of bingoLetters) {
+      const label = document.createElement("span");
+      label.textContent = letter;
+      label.style.color = `var(--${letter})`;
+      header.appendChild(label);
     }
-    wrap.appendChild(rowEl);
+    panel.appendChild(header);
+    for (let row = 0; row < 5; row++) {
+      const rowEl = document.createElement("div");
+      rowEl.className = "card-row";
+      for (let column = 0; column < 5; column++) {
+        const number = ticket.card[row * 5 + column];
+        const cell = document.createElement("div");
+        cell.className = "card-cell";
+        if (number === "FREE") cell.classList.add("free");
+        else if (called.includes(number)) cell.classList.add("marked");
+        cell.textContent = number;
+        rowEl.appendChild(cell);
+      }
+      panel.appendChild(rowEl);
+    }
+    const bingo = document.createElement("button");
+    bingo.className = "bingo-btn waiting";
+    bingo.type = "button";
+    bingo.dataset.card = `#${ticket.cardNo}`;
+    bingo.textContent = "BINGO!";
+    const hasBingo = cardHasBingo(ticket.card, called);
+    bingo.disabled = state.room?.status !== "playing" || !hasBingo;
+    bingo.classList.toggle("ready", state.room?.status === "playing" && hasBingo);
+    panel.appendChild(bingo);
+    wrap.appendChild(panel);
   }
 }
 
@@ -362,6 +571,7 @@ async function walletRefresh() {
       state.wallet = data;
       $("mainBalance").textContent = etb(data.main);
       $("playBalance").textContent = etb(data.play);
+      if (state.room) renderLobbyStats(state.room);
     }
   } catch {}
 }
@@ -376,9 +586,12 @@ socket.on("connect", () => {
   walletRefresh();
 });
 socket.on("disconnect", () => { state.joined = false; $("connection").textContent = "Offline"; $("connection").style.color = "#fca5a5"; });
-socket.on("room:joined", ({ room, card }) => {
+socket.on("room:joined", ({ room, cards, card, cardNo, playerId }) => {
   state.joined = true;
-  state.card = card;
+  state.cards = cards || (card ? [{ card, cardNo }] : []);
+  state.userId = playerId;
+  state.addingCard = false;
+  state.selectedCards = [];
   $("lobby").classList.add("hidden");
   $("game").classList.remove("hidden");
   $("message").textContent = "";
@@ -392,18 +605,40 @@ socket.on("room:claim-result", ({ valid, message }) => { $("message").textConten
 socket.on("room:winner", (payload) => {
   const winners = Array.isArray(payload) ? payload : [payload];
   $("message").textContent = winners.map((winner) => `${winner.name} wins ${etb(winner.prize || 0)}!`).join(" ");
+  $("winnerTitle").textContent = `${[...new Set(winners.map((winner) => winner.name))].join(", ")} has won!`;
+  $("winnerPrize").textContent = etb(state.room?.prize || winners.reduce((sum, winner) => sum + (winner.prize || 0), 0));
+  $("winnerCard").replaceChildren();
+  for (const winner of winners.filter((entry) => String(entry.ownerId ?? entry.id) === String(state.userId))) {
+    const card = $("playerCard").querySelector(`[data-card-no="${winner.cardNo}"]`);
+    if (card) $("winnerCard").appendChild(card.cloneNode(true));
+  }
+  $("winnerModal").classList.remove("hidden");
   window.bestBingoVoice.playBingo();
   walletRefresh();
   tg?.HapticFeedback?.notificationOccurred("success");
 });
-socket.on("room:left", () => { state.joined = false; state.card = null; $("game").classList.add("hidden"); $("lobby").classList.remove("hidden"); walletRefresh(); });
+socket.on("room:left", () => { state.joined = false; state.cards = []; state.selectedCards = []; state.addingCard = false; $("game").classList.add("hidden"); $("lobby").classList.remove("hidden"); walletRefresh(); });
+setInterval(() => { if (state.room) renderLobbyStats(state.room); }, 1000);
 
 $("joinButton").onclick = () => {
-  if (!state.selectedCard) { $("message").textContent = "Select a card first."; return; }
+  if (!state.selectedCards.length) { $("message").textContent = "Select at least one card first."; return; }
+  const selected = [...state.selectedCards];
   const user = tg?.initDataUnsafe?.user;
-  socket.emit("room:join", { cardNo: state.selectedCard, name: user ? [user.first_name,user.last_name].filter(Boolean).join(" ") : "Player" });
+  const name = user ? [user.first_name,user.last_name].filter(Boolean).join(" ") : "Player";
+  selected.forEach((cardNo) => socket.emit("room:join", { cardNo, name }));
 };
-$("claimButton").onclick = () => socket.emit("room:claim");
+$("playerCard").onclick = (event) => {
+  if (event.target.closest(".bingo-btn")) socket.emit("room:claim");
+};
+$("playerCard").addEventListener("pointerdown", (event) => {
+  if (event.target.closest(".bingo-btn")) window.bestBingoVoice.unlock();
+});
+$("addCardButton").onclick = () => {
+  if (state.room?.status !== "waiting" || state.cards.length >= 2) return;
+  state.addingCard = true;
+  state.selectedCards = [];
+  renderRoom(state.room);
+};
 $("soundButton").onclick = () => {
   const enabled = window.bestBingoVoice.toggle();
   $("soundButton").textContent = enabled ? "🔊" : "🔇";
@@ -413,8 +648,8 @@ $("soundButton").onclick = () => {
 $("soundButton").textContent = window.bestBingoVoice.enabled() ? "🔊" : "🔇";
 $("soundButton").addEventListener("pointerdown", () => window.bestBingoVoice.unlock(), { once:true });
 $("joinButton").addEventListener("pointerdown", () => window.bestBingoVoice.unlock(), { once:true });
-$("claimButton").addEventListener("pointerdown", () => window.bestBingoVoice.unlock(), { once:true });
 $("refreshButton").onclick = () => location.reload();
+$("closeWinner").onclick = () => $("winnerModal").classList.add("hidden");
 $("automaticButton").onclick = () => socket.emit("room:automatic");
 $("walletButton").onclick = () => { $("walletDrawer").classList.remove("hidden"); walletRefresh(); };
 $("closeWallet").onclick = () => $("walletDrawer").classList.add("hidden");

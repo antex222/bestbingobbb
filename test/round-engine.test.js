@@ -56,3 +56,37 @@ test("round runner enforces configured minimum players", () => {
   assert.equal(result.type, "cancel");
   assert.match(result.reason, /minimum player count/);
 });
+
+test("two cards owned by one person still count as one player", () => {
+  const round = createRound(1, 0, config);
+  const result = advanceRound(
+    round,
+    [
+      { ...player("one:1", []), ownerId: "one" },
+      { ...player("one:2", []), ownerId: "one" },
+      { ...player("one:3", []), ownerId: "one" },
+    ],
+    1000,
+    { ...config, minPlayers: 2 },
+    () => 1
+  );
+  assert.equal(result.type, "cancel");
+  assert.match(result.reason, /minimum player count/);
+});
+
+test("multiple cards from one person are settled as separate winning tickets", () => {
+  const round = createRound(1, 0, config);
+  round.status = "playing";
+  round.prizePool = 900;
+  round.calledNumbers = [1, 16, 31, 46, 61];
+  const card = [1, 16, 31, 46, 61, 2, 17, 32, 47, 62, 3, 18, "FREE", 48, 63, 4, 19, 34, 49, 64, 5, 20, 35, 50, 65];
+  const otherCard = Array(25).fill(0);
+  otherCard[12] = "FREE";
+  const result = settleRound(round, [
+    { id: "one:1", ownerId: "one", cardNo: 1, name: "one", card },
+    { id: "one:2", ownerId: "one", cardNo: 2, name: "one", card: otherCard },
+  ], 500);
+  assert.equal(result.type, "settle");
+  assert.equal(result.each, 900);
+  assert.deepEqual(round.winner.map(({ ownerId, cardNo }) => ({ ownerId, cardNo })), [{ ownerId: "one", cardNo: 1 }]);
+});

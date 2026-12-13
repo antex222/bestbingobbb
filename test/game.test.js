@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { makeCard, makeCardForNumber, hasBingo } = require("../lib/game");
+const { makeCard, makeCardForNumber, hasBingo, cardPurchaseError } = require("../lib/game");
 
 test("makeCard creates 25 cells with a free center and valid column ranges", () => {
   const card = makeCard();
@@ -50,4 +50,15 @@ test("makeCardForNumber creates a reproducible 25-cell card", () => {
   assert.deepEqual(first, again);
   assert.equal(first.length, 25);
   assert.equal(first[12], "FREE");
+});
+
+test("a player can buy a second distinct card but no third card", () => {
+  const owned = [{ cardNo: 12 }];
+  assert.equal(cardPurchaseError(18, owned, new Set([12]), 100), null);
+  assert.match(cardPurchaseError(19, [...owned, { cardNo: 18 }], new Set([12, 18]), 100), /up to 2 cards/);
+});
+
+test("card purchase rejects an unavailable or out-of-range card", () => {
+  assert.match(cardPurchaseError(12, [], new Set([12]), 100), /just taken/);
+  assert.match(cardPurchaseError(101, [], new Set(), 100), /between 1 and 100/);
 });
