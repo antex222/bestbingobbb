@@ -14,7 +14,7 @@ const io = new Server(server, { cors: { origin: "*" } });
 
 const PORT = Number(process.env.PORT) || 3000;
 const BOT_TOKEN = process.env.BOT_TOKEN;
-const MINI_APP_URL = process.env.MINI_APP_URL;
+const MINI_APP_URL = process.env.MINI_APP_URL || process.env.RENDER_EXTERNAL_URL || "https://bestbingobbb.onrender.com";
 const STAKE = Math.max(100, Number(process.env.STAKE_CENTS) || 1000);
 const CARD_POOL = Math.max(25, Number(process.env.CARD_POOL) || 100);
 const HOUSE_PERCENT = Math.min(50, Math.max(0, Number(process.env.HOUSE_PERCENT) || 10));
