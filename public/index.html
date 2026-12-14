@@ -161,6 +161,7 @@
     .caller-progress-track { stroke:#d5d9e3 }
     .caller-progress-fill { stroke:#fff; stroke-linecap:round; stroke-dasharray:320.44; stroke-dashoffset:320.44; animation:caller-progress var(--call-duration,5s) linear forwards; animation-delay:var(--call-delay,0s); animation-play-state:paused }
     #game-grid .game-right .current { position:absolute; top:6px; left:6px; z-index:1; width:94px; height:94px; border:5px solid #fff; outline:3px solid #d5d9e3; background:var(--ball-color); color:#fff; box-shadow:0 3px 12px #17203330; font-size:25px }
+    #game-grid .game-right .current.active-call { border-color:#ef4444 }
     #game-grid .game-right .current .ball-letter { margin:0; font-size:25px }
     #game-grid .game-right .current .ball-number { font-size:25px }
     .recent { position:absolute; top:5px; left:38%; width:40%; justify-content:flex-start; overflow:hidden }
@@ -257,9 +258,23 @@
     .winner-prize { display:grid; gap:7px; margin:10px 0 14px; padding:14px; border:1px solid #e7cd67; border-radius:18px; background:#fff0bd }
     .winner-prize small { color:#8e7541; font-weight:850; letter-spacing:.08em }
     .winner-prize strong { color:#9b6b16; font-size:24px }
-    .winner-card { padding:10px; border:1px solid #d9dce5; border-radius:16px }
+    .winner-card { display:grid; gap:10px }
     .winner-card:empty { display:none }
-    .winner-card .card-cell { font-size:clamp(16px,5vw,28px) }
+    .winner-ticket { padding:10px; border:1px solid #d9dce5; border-radius:16px; background:#fff }
+    .winner-ticket-heading { display:flex; justify-content:space-between; gap:8px; margin-bottom:8px; font-size:13px; font-weight:850 }
+    .winner-ticket-heading span:last-child { overflow:hidden; color:#687184; text-overflow:ellipsis; white-space:nowrap }
+    .winner-ticket-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px }
+    .winner-ticket-cell { display:flex; align-items:center; justify-content:center; aspect-ratio:1; border-radius:7px; background:#e9ebf1; color:#202635; font-size:clamp(14px,4.5vw,24px); font-weight:800 }
+    .winner-ticket-cell.heading { aspect-ratio:2; color:#fff; font-size:14px; font-style:italic }
+    .winner-ticket-cell.heading:nth-child(1) { background:var(--B) }
+    .winner-ticket-cell.heading:nth-child(2) { background:var(--I) }
+    .winner-ticket-cell.heading:nth-child(3) { background:var(--N) }
+    .winner-ticket-cell.heading:nth-child(4) { background:var(--G) }
+    .winner-ticket-cell.heading:nth-child(5) { background:var(--O) }
+    .winner-ticket-cell.marked,.winner-ticket-cell.called { background:#dce9ff; color:#254bb5 }
+    .winner-ticket-cell.winning { background:#f4d24c; color:#382b0f; box-shadow:inset 0 0 0 2px #c89d19 }
+    .winner-ticket-cell.free { background:var(--B); color:#fff }
+    .winner-ticket-cell.free.winning { box-shadow:inset 0 0 0 3px #f4d24c }
     .next-round { margin-top:14px; padding:12px; border-radius:999px; background:#f4d24c; color:#382b0f; font-weight:850 }
     @media(max-width:390px) {
       .brand { padding-inline:10px }
@@ -380,7 +395,7 @@ tg?.setHeaderColor("#202833");
 const $ = (id) => document.getElementById(id);
 const socket = io({ auth: { initData: tg?.initData || "" } });
 const MAX_CARDS_PER_PLAYER = 2;
-const state = { room:null, cards:[], pendingCards:new Set(), userId:null, joined:false, wallet:null };
+const state = { room:null, cards:[], pendingCards:new Set(), userId:null, joined:false, wallet:null, winnerResultEndsAt:null };
 
 function letter(number) { return number <= 15 ? "B" : number <= 30 ? "I" : number <= 45 ? "N" : number <= 60 ? "G" : "O"; }
 function etb(cents) { return `${(cents / 100).toFixed(2)} ETB`; }
@@ -409,7 +424,7 @@ function buildPicker(room) {
   $("cardPicker").replaceChildren();
   const owned = new Set(state.cards.map(({ cardNo }) => cardNo));
   const taken = new Set((room.players || []).filter((player) => player.id !== state.userId).map((player) => player.cardNo));
-  for (let number = 1; number <= (room.cardPool || 100); number++) {
+  for (let number = 1; number <= (room.cardPool || 600); number++) {
     const button = document.createElement("button");
     button.className = "card-btn";
     button.textContent = number;
@@ -493,6 +508,7 @@ function renderRoom(room) {
     state.joined = false;
     state.cards = [];
     state.pendingCards.clear();
+    state.winnerResultEndsAt = null;
     $("game").classList.add("hidden");
     $("winnerModal").classList.add("hidden");
     walletRefresh();
@@ -525,6 +541,7 @@ function renderRoom(room) {
   $("currentCall").querySelector(".ball-letter").textContent = currentLetter || "—";
   $("currentCall").querySelector(".ball-number").textContent = last || "—";
   $("currentCall").style.setProperty("--ball-color", currentLetter ? `var(--${currentLetter})` : "var(--purple)");
+  $("currentCall").classList.toggle("active-call", room.status === "playing");
   syncCallerProgress(room, newCall || isNewRound || !previousRoom || (room.status === "playing" && previousStatus !== "playing"));
   if (called.length && called.at(-1) !== previous) {
     window.bestBingoVoice.playBall(called.at(-1));
@@ -603,6 +620,60 @@ function renderLobbyStats(room) {
   const seconds = Math.max(0, Math.ceil(((room.lobbyEndsAt || Date.now()) - Date.now()) / 1000));
   $("lobbyTime").textContent = room.status === "waiting" ? `${seconds}s` : "LIVE";
   $("lobbyBalance").textContent = state.wallet ? etb(state.wallet.main) : "0.00 ETB";
+}
+
+function renderWinnerCard(winner) {
+  const ticket = document.createElement("section");
+  ticket.className = "winner-ticket";
+
+  const heading = document.createElement("div");
+  heading.className = "winner-ticket-heading";
+  const cardNumber = document.createElement("span");
+  cardNumber.textContent = `CARTELA #${winner.cardNo}`;
+  const winnerName = document.createElement("span");
+  winnerName.textContent = winner.name;
+  heading.append(cardNumber, winnerName);
+  ticket.appendChild(heading);
+
+  const grid = document.createElement("div");
+  grid.className = "winner-ticket-grid";
+  for (const letter of bingoLetters) {
+    const cell = document.createElement("div");
+    cell.className = "winner-ticket-cell heading";
+    cell.textContent = letter;
+    grid.appendChild(cell);
+  }
+
+  for (const row of winner.grid) {
+    for (const value of row) {
+      const cell = document.createElement("div");
+      cell.className = "winner-ticket-cell";
+      if (value.marked) cell.classList.add("marked");
+      if (value.called) cell.classList.add("called");
+      if (value.winning) cell.classList.add("winning");
+      if (value.free) cell.classList.add("free");
+      cell.textContent = value.free ? "★" : value.value;
+      cell.setAttribute(
+        "aria-label",
+        `${value.free ? "Free space" : `Number ${value.value}`}` +
+        `${value.called ? ", called" : ""}` +
+        `${value.winning ? ", winning cell" : ""}`
+      );
+      grid.appendChild(cell);
+    }
+  }
+
+  ticket.appendChild(grid);
+  return ticket;
+}
+
+function updateWinnerCountdown() {
+  const seconds = state.winnerResultEndsAt
+    ? Math.max(0, Math.ceil((state.winnerResultEndsAt - Date.now()) / 1000))
+    : 0;
+  $("nextRound").textContent = seconds
+    ? `ROUND COMPLETE · NEXT ROUND IN ${seconds}s`
+    : "ROUND COMPLETE";
 }
 
 function renderCard() {
@@ -709,22 +780,26 @@ socket.on("room:error", ({ message, cardNo }) => {
 });
 socket.on("room:claim-result", ({ valid, message }) => { $("message").textContent = valid ? "Bingo claim sent." : message; if (valid) tg?.HapticFeedback?.notificationOccurred("success"); });
 socket.on("room:winner", (payload) => {
-  const winners = Array.isArray(payload) ? payload : [payload];
+  const winners = Array.isArray(payload) ? payload : payload.winners || [payload];
+  state.winnerResultEndsAt = Array.isArray(payload) ? null : payload.resultEndsAt;
   $("message").textContent = winners.map((winner) => `${winner.name} wins ${etb(winner.prize || 0)}!`).join(" ");
   $("winnerTitle").textContent = `${[...new Set(winners.map((winner) => winner.name))].join(", ")} has won!`;
-  $("winnerPrize").textContent = etb(state.room?.prize || winners.reduce((sum, winner) => sum + (winner.prize || 0), 0));
+  $("winnerPrize").textContent = etb(Array.isArray(payload) ? state.room?.prize || winners.reduce((sum, winner) => sum + (winner.prize || 0), 0) : payload.prize);
   $("winnerCard").replaceChildren();
-  for (const winner of winners.filter((entry) => String(entry.ownerId ?? entry.id) === String(state.userId))) {
-    const card = $("playerCard").querySelector(`[data-card-no="${winner.cardNo}"]`);
-    if (card) $("winnerCard").appendChild(card.cloneNode(true));
+  for (const winner of winners) {
+    if (winner.grid) $("winnerCard").appendChild(renderWinnerCard(winner));
   }
+  updateWinnerCountdown();
   $("winnerModal").classList.remove("hidden");
   window.bestBingoVoice.playBingo();
   walletRefresh();
   tg?.HapticFeedback?.notificationOccurred("success");
 });
 socket.on("room:left", () => { state.joined = false; state.cards = []; state.pendingCards.clear(); $("game").classList.add("hidden"); $("lobby").classList.remove("hidden"); walletRefresh(); });
-setInterval(() => { if (state.room) renderLobbyStats(state.room); }, 1000);
+setInterval(() => {
+  if (state.room) renderLobbyStats(state.room);
+  if (!$("winnerModal").classList.contains("hidden")) updateWinnerCountdown();
+}, 1000);
 
 $("playerCard").onclick = (event) => {
   if (event.target.closest(".bingo-btn")) socket.emit("room:claim");
@@ -768,4 +843,3 @@ $("languageButton").onclick = () => {
 };
 </script>
 </body>
-</html>
