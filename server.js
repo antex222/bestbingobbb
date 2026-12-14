@@ -375,6 +375,9 @@ app.post("/api/wallet/transfer", (req, res) => {
 
 if (BOT_TOKEN) {
   const bot = new TelegramBot(BOT_TOKEN, { polling: true });
+  bot.getMe()
+    .then(({ username }) => console.log(`Telegram bot connected as @${username}.`))
+    .catch(() => console.error("Telegram bot authentication failed; check the BOT_TOKEN in Render."));
   if (MINI_APP_URL) {
     bot.setChatMenuButton({ menu_button: { type: "web_app", text: "Play BestBingo", web_app: { url: MINI_APP_URL } } }).catch((error) => console.error(error.message));
   }
