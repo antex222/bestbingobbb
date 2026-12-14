@@ -38,7 +38,7 @@ Set these variables in the hosting provider's secret/environment settings:
 
 - `BOT_TOKEN`: token for `@Bestbingobbbot`
 - `ADMIN_TELEGRAM_IDS`: comma-separated Telegram numeric user IDs allowed to run admin commands
-- `MINI_APP_URL`: optional public HTTPS URL; defaults to `RENDER_EXTERNAL_URL` or `https://bestbingobbb.onrender.com`
+- `MINI_APP_URL`: optional public HTTPS URL; invalid values fall back to `RENDER_EXTERNAL_URL` or `https://bestbingobbb.onrender.com`
 - `PORT`: usually supplied by the hosting provider
 
 Send `/myid` to the bot to see your Telegram numeric ID, add that ID to `ADMIN_TELEGRAM_IDS`, then redeploy. Rounds run automatically; admins can use `/newgame`, `/startgame`, `/pause`, `/call`, `/auto`, `/stopauto`, and `/reset` in the bot chat. Other users can use `/start` or `/play` to open the Mini App and are automatically joined to the same lobby. The bot's default menu button and its `/start`/`/play` buttons all use `MINI_APP_URL`.

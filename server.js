@@ -6,6 +6,7 @@ const { Server } = require("socket.io");
 const TelegramBot = require("node-telegram-bot-api");
 const { MAX_CARDS_PER_PLAYER, makeCardForNumber, hasBingo, cardPurchaseError } = require("./lib/game");
 const { createRound, startRound, drawBall, settleRound, advanceRound } = require("./lib/round-engine");
+const { resolveMiniAppUrl } = require("./lib/mini-app-url");
 const { WalletStore } = require("./lib/wallet-store");
 
 const app = express();
@@ -14,7 +15,15 @@ const io = new Server(server, { cors: { origin: "*" } });
 
 const PORT = Number(process.env.PORT) || 3000;
 const BOT_TOKEN = process.env.BOT_TOKEN;
-const MINI_APP_URL = process.env.MINI_APP_URL || process.env.RENDER_EXTERNAL_URL || "https://bestbingobbb.onrender.com";
+const miniAppUrl = resolveMiniAppUrl(
+  process.env.MINI_APP_URL,
+  process.env.RENDER_EXTERNAL_URL,
+  "https://bestbingobbb.onrender.com"
+);
+const MINI_APP_URL = miniAppUrl.url;
+if (miniAppUrl.invalidConfigured) {
+  console.error("MINI_APP_URL must be a valid HTTPS URL; using the Render URL or BestBingo default.");
+}
 const STAKE = Math.max(100, Number(process.env.STAKE_CENTS) || 1000);
 const CARD_POOL = Math.max(25, Number(process.env.CARD_POOL) || 100);
 const HOUSE_PERCENT = Math.min(50, Math.max(0, Number(process.env.HOUSE_PERCENT) || 10));
