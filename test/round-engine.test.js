@@ -1,8 +1,14 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { advanceRound, createRound, settleRound } = require("../lib/round-engine");
+const { advanceRound, calculatePrizePool, createRound, settleRound } = require("../lib/round-engine");
 
 const config = { lobbyMs: 1000, firstBallMs: 100, ballMs: 500, staleMs: 2000, resultMs: 300 };
+
+test("prize pool is 80 percent of all stakes", () => {
+  assert.equal(calculatePrizePool(1000), 800);
+  assert.equal(calculatePrizePool(3000), 2400);
+  assert.equal(calculatePrizePool(1001), 800);
+});
 
 function player(id, card) {
   return { id, name: id, card };
@@ -32,6 +38,7 @@ test("round runner splits the prize between simultaneous winners", () => {
   assert.equal(result.type, "settle");
   assert.equal(result.each, 499);
   assert.deepEqual(round.winner.map(({ name }) => name), ["one", "two"]);
+  assert.deepEqual(round.winner.map(({ prize }) => prize), [499, 499]);
   assert.equal(round.status, "finished");
 });
 
