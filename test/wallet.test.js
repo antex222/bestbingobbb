@@ -71,6 +71,12 @@ test("phone registration awards the Play Wallet gift once and records identity",
   );
 
   assert.equal(registration.created, true);
+  assert.equal(registration.user.telegram_id, "123");
+  assert.equal(registration.user.is_registered, true);
+  assert.equal(registration.user.is_phone_verified, true);
+  assert.equal(registration.user.phone_number, "+251912345678");
+  assert.ok(registration.user.verified_at);
+  assert.equal(store.isRegistered("123"), true);
   assert.equal(registration.user.telegramId, "123");
   assert.equal(registration.user.phone, "+251912345678");
   assert.ok(registration.user.registeredAt);
@@ -80,13 +86,14 @@ test("phone registration awards the Play Wallet gift once and records identity",
   assert.equal(
     store.register(
       "123",
-      { name: "Test Player" },
-      "+251912345678",
+      { name: "Updated Player" },
+      "+251900000000",
       { signupBonus: 2000 }
     ).created,
     false
   );
 
+  assert.equal(store.getUser("123").phone_number, "+251912345678");
   assert.equal(store.getUser("123").play, 2000);
 
   const reloaded = new WalletStore(file, 0);
@@ -95,11 +102,52 @@ test("phone registration awards the Play Wallet gift once and records identity",
     reloaded.getUser("123").phone,
     "+251912345678"
   );
+  assert.equal(reloaded.getUser("123").telegram_id, "123");
+  assert.equal(reloaded.isRegistered("123"), true);
+  assert.equal(
+    reloaded.getUser("123").verified_at,
+    registration.user.verified_at
+  );
 
   assert.equal(
     reloaded.getUser("123").play,
     2000
   );
+});
+
+test("legacy verified registrations migrate to persistent Telegram verification fields", () => {
+  const dir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "bestbingo-legacy-register-")
+  );
+  const file = path.join(dir, "wallets.json");
+  const verifiedAt = 1700000000000;
+
+  fs.writeFileSync(file, JSON.stringify({
+    users: {
+      "123": {
+        id: "123",
+        name: "Existing Player",
+        phone: "+251912345678",
+        registeredAt: verifiedAt,
+        main: 10000,
+        play: 0,
+        history: [],
+      },
+    },
+    requests: [],
+    settings: {},
+  }));
+
+  const migrated = new WalletStore(file, 0);
+  const user = migrated.getUser("123");
+  const reopened = new WalletStore(file, 0);
+
+  assert.equal(user.telegram_id, "123");
+  assert.equal(user.is_registered, true);
+  assert.equal(user.is_phone_verified, true);
+  assert.equal(user.phone_number, "+251912345678");
+  assert.equal(user.verified_at, verifiedAt);
+  assert.equal(reopened.isRegistered("123"), true);
 });
 
 test("registration rejects duplicate phone numbers and records referral rewards", () => {
@@ -331,4 +379,43 @@ test("wallet store refuses to overwrite a malformed ledger", () => {
     fs.readFileSync(file, "utf8"),
     "{ invalid"
   );
+});
+
+test("admin profile and round summaries persist in the wallet ledger", () => {
+  const dir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "bestbingo-admin-summary-")
+  );
+  const file = path.join(dir, "wallets.json");
+  const store = new WalletStore(file, 0);
+  const user = store.ensureUser("123", {
+    name: "Test Player",
+    username: "anteneh",
+  });
+
+  store.touchUser(user.id, 1000);
+  store.setUserBanned(user.id, true);
+  store.recordRound({
+    id: "round-1",
+    gameId: "BB000001",
+    status: "finished",
+    startedAt: 900,
+    endedAt: 1100,
+    players: [{ id: user.id, name: user.name }],
+    winners: [{ id: user.id, name: user.name, prizeCents: 900 }],
+    prizeCents: 900,
+    houseTakeCents: 100,
+  });
+
+  const reloaded = new WalletStore(file, 0);
+  const savedUser = reloaded.findUser("@ANTENEH");
+
+  assert.equal(savedUser.lastSeenAt, 1000);
+  assert.equal(savedUser.isBanned, true);
+  assert.equal(reloaded.data.roundStats.roundsPlayed, 1);
+  assert.equal(reloaded.data.roundStats.houseTakeCents, 100);
+  assert.deepEqual(reloaded.data.roundStats.users[user.id], {
+    played: 1,
+    wins: 1,
+  });
+  assert.equal(reloaded.data.rounds[0].gameId, "BB000001");
 });
