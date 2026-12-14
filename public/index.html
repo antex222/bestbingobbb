@@ -155,8 +155,12 @@
     .master-cell.called,.master-cell.latest { color:#fff; background:var(--ball-color) }
     .master-cell.latest { box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ball-color) }
     #game-grid .game-right .call-row { position:absolute; top:97px; right:max(14px,calc((100vw - 760px)/2 + 14px)); width:calc(min(760px,100vw) - 28px); justify-content:flex-start; min-height:0; padding:0; border:0; background:transparent; pointer-events:none }
-    .caller { position:absolute; top:0; right:0; z-index:2; pointer-events:auto }
-    #game-grid .game-right .current { width:94px; height:94px; border:5px solid #fff; outline:3px solid #d5d9e3; background:var(--ball-color); color:#fff; box-shadow:0 3px 12px #17203330; font-size:25px }
+    .caller { position:absolute; top:-6px; right:-6px; z-index:2; width:106px; height:106px; pointer-events:auto }
+    .caller-progress { position:absolute; inset:0; z-index:2; width:100%; height:100%; overflow:visible; transform:rotate(-90deg); pointer-events:none }
+    .caller-progress-track,.caller-progress-fill { fill:none; stroke-width:3 }
+    .caller-progress-track { stroke:#d5d9e3 }
+    .caller-progress-fill { stroke:#fff; stroke-linecap:round; stroke-dasharray:320.44; stroke-dashoffset:320.44; animation:caller-progress var(--call-duration,5s) linear forwards; animation-delay:var(--call-delay,0s); animation-play-state:paused }
+    #game-grid .game-right .current { position:absolute; top:6px; left:6px; z-index:1; width:94px; height:94px; border:5px solid #fff; outline:3px solid #d5d9e3; background:var(--ball-color); color:#fff; box-shadow:0 3px 12px #17203330; font-size:25px }
     #game-grid .game-right .current .ball-letter { margin:0; font-size:25px }
     #game-grid .game-right .current .ball-number { font-size:25px }
     .recent { position:absolute; top:5px; left:38%; width:40%; justify-content:flex-start; overflow:hidden }
@@ -275,6 +279,7 @@
       .card-picker { gap:5px }
       .card-picker button { font-size:13px }
     }
+    @keyframes caller-progress { to { stroke-dashoffset:0 } }
   </style>
 </head>
 <body>
@@ -326,6 +331,10 @@
     <div class="game-right">
     <div class="call-row">
     <div class="caller">
+      <svg class="caller-progress" viewBox="0 0 108 108" aria-hidden="true">
+        <circle class="caller-progress-track" cx="54" cy="54" r="51"></circle>
+        <circle id="callerProgress" class="caller-progress-fill" cx="54" cy="54" r="51"></circle>
+      </svg>
       <div id="currentCall" class="current"><span class="ball-letter">—</span><span class="ball-number">—</span></div>
     </div>
     <div class="recent"><span class="recent-label">Recent calls</span><span id="recentCalls"></span></div>
@@ -436,7 +445,7 @@ function buildPicker(room) {
 function updateTicketSlots() {
   const owned = state.cards.map(({ cardNo }) => cardNo);
   const pending = [...state.pendingCards];
-  for (let index = 0; index < 2; index += 1) {
+  for (let index = 0; index < 2; index++) {
     const slot = $(`ticketSlot${index + 1}`);
     const cardNo = owned[index] ?? pending[index - owned.length];
     const ticket = state.cards[index];
@@ -489,6 +498,7 @@ function renderRoom(room) {
     walletRefresh();
   }
   const previous = state.room?.calledNumbers?.at(-1);
+  const previousRoom = state.room;
   state.room = room;
   $("view").classList.toggle("lobby-view", room.status === "waiting");
   document.querySelector(".brand .metrics").classList.toggle("hidden", room.status === "waiting" && !state.joined);
@@ -510,10 +520,12 @@ function renderRoom(room) {
   $("automaticButton").classList.toggle("active", Boolean(room.autoCall));
   const called = room.calledNumbers;
   const last = called.at(-1);
+  const newCall = Boolean(last && last !== previous);
   const currentLetter = last ? letter(last) : null;
   $("currentCall").querySelector(".ball-letter").textContent = currentLetter || "—";
   $("currentCall").querySelector(".ball-number").textContent = last || "—";
   $("currentCall").style.setProperty("--ball-color", currentLetter ? `var(--${currentLetter})` : "var(--purple)");
+  syncCallerProgress(room, newCall || isNewRound || !previousRoom || (room.status === "playing" && previousStatus !== "playing"));
   if (called.length && called.at(-1) !== previous) {
     window.bestBingoVoice.playBall(called.at(-1));
   }
@@ -556,6 +568,33 @@ function renderRoom(room) {
     $("game").classList.remove("hidden");
   }
   if (state.joined || room.status !== "waiting") renderCard();
+}
+
+function syncCallerProgress(room, restart) {
+  const progress = $("callerProgress");
+  const duration = room.calledNumbers.length ? room.ballMs : room.firstBallMs;
+  const durationMs = Math.max(1, Number(duration) || (room.calledNumbers.length ? 5000 : 3000));
+  if (!["playing", "paused"].includes(room.status) || !room.nextDrawAt) {
+    if (room.status === "waiting") progress.style.animation = "none";
+    progress.style.animationPlayState = "paused";
+    return;
+  }
+  if (room.claimPending || room.winner) {
+    progress.style.animationPlayState = "paused";
+    return;
+  }
+  if (restart) {
+    const remainingMs = room.status === "paused" && room.pausedRemainingMs !== null
+      ? room.pausedRemainingMs
+      : room.nextDrawAt - Date.now();
+    const elapsedMs = Math.min(durationMs, Math.max(0, durationMs - remainingMs));
+    progress.style.setProperty("--call-duration", `${durationMs}ms`);
+    progress.style.setProperty("--call-delay", `${-elapsedMs}ms`);
+    progress.style.animation = "none";
+    progress.getBoundingClientRect();
+    progress.style.animation = "";
+  }
+  progress.style.animationPlayState = room.status === "playing" && room.autoCall ? "running" : "paused";
 }
 
 function renderLobbyStats(room) {
