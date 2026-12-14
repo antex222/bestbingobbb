@@ -238,7 +238,7 @@ io.on("connection", (socket) => {
     }
     if (room.status !== "waiting") {
       socket.emit("room:update", publicRoom());
-      if (cardNo !== undefined) socket.emit("room:error", { message: "The round is already in progress. Join the next lobby." });
+      if (cardNo !== undefined) socket.emit("room:error", { message: "The round is already in progress. Join the next lobby.", cardNo: Number(cardNo) });
       return;
     }
     if (cardNo === undefined) {
@@ -253,7 +253,7 @@ io.on("connection", (socket) => {
       CARD_POOL
     );
     if (purchaseError) {
-      socket.emit("room:error", { message: purchaseError });
+      socket.emit("room:error", { message: purchaseError, cardNo: number });
       return;
     }
     const balances = wallets.balances(walletUser.id);
@@ -261,7 +261,7 @@ io.on("connection", (socket) => {
     try {
       wallets.post(walletUser.id, kind, -STAKE, "stake", "Card purchase");
     } catch {
-      socket.emit("room:error", { message: "Not enough balance for this card." });
+      socket.emit("room:error", { message: "Not enough balance for this card.", cardNo: number });
       return;
     }
     const player = {

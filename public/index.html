@@ -177,7 +177,6 @@
     .owned-card .bingo-btn { position:relative; min-height:48px; margin:0; padding:8px 40px 8px 8px; border-radius:0 0 14px 14px; background:#2d4dce; color:#fff; font-size:20px; font-style:italic }
     .owned-card .bingo-btn:disabled { opacity:1 }
     .owned-card .bingo-btn::after { content:attr(data-card); position:absolute; top:8px; right:10px; color:#dce4ff; font-size:11px; font-style:normal }
-    .add-card-button { width:100%; min-height:38px; border:1px dashed #8290b0; border-radius:10px; background:#fff; color:#2d4dce; font-weight:750 }
     .game-right { min-width:0 }
     .watching-only { min-height:190px; border-radius:12px }
     .bottom-actions { display:none }
@@ -206,13 +205,13 @@
     .card-picker { max-height:none; grid-template-columns:repeat(8,minmax(0,1fr)); gap:6px; margin:10px 0 14px; padding:0 }
     .card-picker button { aspect-ratio:1.45; border:0; border-radius:999px; background:#fff; box-shadow:0 2px 6px #18253b16; font-size:15px; font-weight:850 }
     .card-picker button:disabled,.card-picker button.taken { background:#d9deea; color:#aeb6c8 }
+    .card-picker button.pending { background:#f6d775; color:#604c10 }
     .card-picker button.sel { background:#2d4dce; color:#fff; transform:none }
     .ticket-slots { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; margin:10px -12px 0; padding:16px; border-radius:24px 24px 0 0; background:#fff; box-shadow:0 -4px 18px #17203312 }
     .ticket-slot { display:flex; min-height:100px; flex-direction:column; align-items:center; justify-content:center; gap:8px; border:1px dashed #b9c1d1; border-radius:20px; background:#f1f2f6; color:#9aa3b5 }
     .ticket-slot b { font-size:28px; line-height:1 }
     .ticket-slot strong { font-size:12px; letter-spacing:.04em }
     .ticket-slot.selected { border-style:solid; border-color:#2d4dce; color:#2d4dce }
-    #joinButton { margin-top:10px }
     .winner-overlay { position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; padding:18px; background:#111827b8 }
     .winner-sheet { position:relative; width:min(100%,560px); max-height:90vh; overflow:auto; padding:24px 18px 18px; border:5px solid #f0cc48; border-radius:30px; background:#fff; color:#202635; text-align:center; box-shadow:0 12px 35px #0004 }
     .winner-close { position:absolute; top:8px; right:12px; width:34px; height:34px; border:0; border-radius:50%; background:#f0f1f6; color:#555d6b; font-size:24px }
@@ -281,7 +280,6 @@
       <div id="ticketSlot1" class="ticket-slot"><b>＋</b><strong>SLOT 1 EMPTY</strong></div>
       <div id="ticketSlot2" class="ticket-slot"><b>＋</b><strong>SLOT 2 EMPTY</strong></div>
     </div>
-    <button id="joinButton" class="gold">Buy card</button>
   </section>
 
   <section id="game" class="card hidden">
@@ -301,7 +299,6 @@
     </div>
     <div class="mode-row"><strong id="modeLabel">AUTOMATIC</strong><button id="automaticButton" type="button" aria-label="Toggle automatic calls"></button></div>
     <div id="playerCard" class="player-cards"></div>
-    <button id="addCardButton" class="add-card-button hidden" type="button">＋ Add second card</button>
     </div>
     </div>
   </section>
@@ -340,7 +337,8 @@ tg?.expand();
 tg?.setHeaderColor("#202833");
 const $ = (id) => document.getElementById(id);
 const socket = io({ auth: { initData: tg?.initData || "" } });
-const state = { room:null, cards:[], userId:null, joined:false, addingCard:false, selectedCards:[], wallet:null };
+const MAX_CARDS_PER_PLAYER = 2;
+const state = { room:null, cards:[], pendingCards:new Set(), userId:null, joined:false, wallet:null };
 
 function letter(number) { return number <= 15 ? "B" : number <= 30 ? "I" : number <= 45 ? "N" : number <= 60 ? "G" : "O"; }
 function etb(cents) { return `${(cents / 100).toFixed(2)} ETB`; }
@@ -367,27 +365,36 @@ for (let column = 0; column < 5; column++) {
 
 function buildPicker(room) {
   $("cardPicker").replaceChildren();
-  const taken = new Set((room.players || []).map((player) => player.cardNo));
+  const owned = new Set(state.cards.map(({ cardNo }) => cardNo));
+  const taken = new Set((room.players || []).filter((player) => player.id !== state.userId).map((player) => player.cardNo));
   for (let number = 1; number <= (room.cardPool || 100); number++) {
     const button = document.createElement("button");
     button.className = "card-btn";
     button.textContent = number;
+    if (owned.has(number)) {
+      button.classList.add("owned");
+      button.disabled = true;
+    } else if (state.pendingCards.has(number)) {
+      button.classList.add("pending");
+      button.disabled = true;
+    }
     if (taken.has(number)) button.classList.add("taken");
-    button.disabled = taken.has(number);
-    button.onclick = () => {
-      const selectedIndex = state.selectedCards.indexOf(number);
-      if (selectedIndex >= 0) {
-        state.selectedCards.splice(selectedIndex, 1);
-      } else if (state.cards.length + state.selectedCards.length < 2) {
-        state.selectedCards.push(number);
-      } else {
-        $("message").textContent = "You can buy up to 2 cards in each round.";
-        return;
-      }
-      button.classList.toggle("sel", state.selectedCards.includes(number));
-      updateTicketSlots();
-    };
-    button.classList.toggle("sel", state.selectedCards.includes(number));
+    button.disabled = button.disabled || taken.has(number);
+    if (!button.disabled) {
+      button.onclick = () => {
+        if (state.cards.length + state.pendingCards.size >= MAX_CARDS_PER_PLAYER) {
+          $("message").textContent = `You can buy up to ${MAX_CARDS_PER_PLAYER} cards in each round.`;
+          return;
+        }
+        state.pendingCards.add(number);
+        updateTicketSlots();
+        buildPicker(room);
+        const user = tg?.initDataUnsafe?.user;
+        const name = user ? [user.first_name,user.last_name].filter(Boolean).join(" ") : "Player";
+        socket.emit("room:join", { cardNo: number, name });
+        tg?.HapticFeedback?.impactOccurred("light");
+      };
+    }
     $("cardPicker").appendChild(button);
   }
   updateTicketSlots();
@@ -395,21 +402,18 @@ function buildPicker(room) {
 
 function updateTicketSlots() {
   const owned = state.cards.map(({ cardNo }) => cardNo);
+  const pending = [...state.pendingCards];
   for (let index = 0; index < 2; index += 1) {
     const slot = $(`ticketSlot${index + 1}`);
     const label = slot.querySelector("strong");
-    const cardNo = owned[index] ?? state.selectedCards[index - owned.length];
+    const cardNo = owned[index] ?? pending[index - owned.length];
     const isOwned = index < owned.length;
+    const isPending = !isOwned && cardNo !== undefined;
     slot.classList.toggle("selected", cardNo !== undefined);
     label.textContent = cardNo === undefined
       ? `SLOT ${index + 1} EMPTY`
-      : `CARD #${cardNo} ${isOwned ? "OWNED" : "SELECTED"}`;
+      : `CARD #${cardNo} ${isOwned ? "OWNED" : isPending ? "RESERVING…" : "SELECTED"}`;
   }
-  const count = state.selectedCards.length;
-  $("joinButton").disabled = count === 0;
-  $("joinButton").textContent = count
-    ? `Buy ${count === 1 ? "card" : `${count} cards`}`
-    : state.cards.length ? "Select another card" : "Select your cards";
 }
 
 function renderRoom(room) {
@@ -418,8 +422,7 @@ function renderRoom(room) {
   if (isNewRound) {
     state.joined = false;
     state.cards = [];
-    state.addingCard = false;
-    state.selectedCards = [];
+    state.pendingCards.clear();
     $("game").classList.add("hidden");
     $("winnerModal").classList.add("hidden");
     walletRefresh();
@@ -474,7 +477,6 @@ function renderRoom(room) {
     button.classList.toggle("ready", room.status === "playing" && hasBingo);
     button.classList.toggle("waiting", room.status !== "playing" || !hasBingo);
   }
-  $("addCardButton").classList.toggle("hidden", room.status !== "waiting" || !state.joined || state.cards.length >= 2);
   if (room.winner) {
     const winners = Array.isArray(room.winner) ? room.winner : [room.winner];
     $("currentCall").querySelector(".ball-letter").textContent = "WIN";
@@ -482,10 +484,10 @@ function renderRoom(room) {
     $("currentCall").classList.add("winner");
   } else $("currentCall").classList.remove("winner");
 
-  if (room.status === "waiting" && (!state.joined || state.addingCard)) {
+  if (room.status === "waiting") {
     $("lobby").classList.remove("hidden");
     $("game").classList.add("hidden");
-    $("lobbyInfo").textContent = `${playersCount} player${playersCount === 1 ? "" : "s"} · Card costs ${etb(room.stake)}`;
+    $("lobbyInfo").textContent = `${playersCount} player${playersCount === 1 ? "" : "s"} · Tap a card to buy for ${etb(room.stake)}`;
     buildPicker(room);
   } else {
     $("lobby").classList.add("hidden");
@@ -590,17 +592,18 @@ socket.on("room:joined", ({ room, cards, card, cardNo, playerId }) => {
   state.joined = true;
   state.cards = cards || (card ? [{ card, cardNo }] : []);
   state.userId = playerId;
-  state.addingCard = false;
-  state.selectedCards = [];
-  $("lobby").classList.add("hidden");
-  $("game").classList.remove("hidden");
+  for (const ticket of state.cards) state.pendingCards.delete(ticket.cardNo);
   $("message").textContent = "";
   renderRoom(room);
-  if (card) renderCard();
   walletRefresh();
 });
 socket.on("room:update", renderRoom);
-socket.on("room:error", ({ message }) => { $("message").textContent = message; });
+socket.on("room:error", ({ message, cardNo }) => {
+  if (Number.isInteger(cardNo)) state.pendingCards.delete(cardNo);
+  $("message").textContent = message;
+  updateTicketSlots();
+  if (state.room?.status === "waiting") buildPicker(state.room);
+});
 socket.on("room:claim-result", ({ valid, message }) => { $("message").textContent = valid ? "Bingo claim sent." : message; if (valid) tg?.HapticFeedback?.notificationOccurred("success"); });
 socket.on("room:winner", (payload) => {
   const winners = Array.isArray(payload) ? payload : [payload];
@@ -617,28 +620,15 @@ socket.on("room:winner", (payload) => {
   walletRefresh();
   tg?.HapticFeedback?.notificationOccurred("success");
 });
-socket.on("room:left", () => { state.joined = false; state.cards = []; state.selectedCards = []; state.addingCard = false; $("game").classList.add("hidden"); $("lobby").classList.remove("hidden"); walletRefresh(); });
+socket.on("room:left", () => { state.joined = false; state.cards = []; state.pendingCards.clear(); $("game").classList.add("hidden"); $("lobby").classList.remove("hidden"); walletRefresh(); });
 setInterval(() => { if (state.room) renderLobbyStats(state.room); }, 1000);
 
-$("joinButton").onclick = () => {
-  if (!state.selectedCards.length) { $("message").textContent = "Select at least one card first."; return; }
-  const selected = [...state.selectedCards];
-  const user = tg?.initDataUnsafe?.user;
-  const name = user ? [user.first_name,user.last_name].filter(Boolean).join(" ") : "Player";
-  selected.forEach((cardNo) => socket.emit("room:join", { cardNo, name }));
-};
 $("playerCard").onclick = (event) => {
   if (event.target.closest(".bingo-btn")) socket.emit("room:claim");
 };
 $("playerCard").addEventListener("pointerdown", (event) => {
   if (event.target.closest(".bingo-btn")) window.bestBingoVoice.unlock();
 });
-$("addCardButton").onclick = () => {
-  if (state.room?.status !== "waiting" || state.cards.length >= 2) return;
-  state.addingCard = true;
-  state.selectedCards = [];
-  renderRoom(state.room);
-};
 $("soundButton").onclick = () => {
   const enabled = window.bestBingoVoice.toggle();
   $("soundButton").textContent = enabled ? "🔊" : "🔇";
@@ -647,7 +637,6 @@ $("soundButton").onclick = () => {
 };
 $("soundButton").textContent = window.bestBingoVoice.enabled() ? "🔊" : "🔇";
 $("soundButton").addEventListener("pointerdown", () => window.bestBingoVoice.unlock(), { once:true });
-$("joinButton").addEventListener("pointerdown", () => window.bestBingoVoice.unlock(), { once:true });
 $("refreshButton").onclick = () => location.reload();
 $("closeWinner").onclick = () => $("winnerModal").classList.add("hidden");
 $("automaticButton").onclick = () => socket.emit("room:automatic");
