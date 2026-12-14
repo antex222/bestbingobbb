@@ -20,7 +20,9 @@ const miniAppUrl = resolveMiniAppUrl(
   process.env.RENDER_EXTERNAL_URL,
   "https://bestbingobbb.onrender.com"
 );
-const MINI_APP_URL = miniAppUrl.url;
+const versionedMiniAppUrl = new URL(miniAppUrl.url);
+versionedMiniAppUrl.searchParams.set("v", process.env.RENDER_GIT_COMMIT || "latest");
+const MINI_APP_URL = versionedMiniAppUrl.toString();
 if (miniAppUrl.invalidConfigured) {
   console.error("MINI_APP_URL must be a valid HTTPS URL; using the Render URL or BestBingo default.");
 }
