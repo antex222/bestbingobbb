@@ -143,6 +143,7 @@
     #game-grid .wallet { display:none }
     #game-grid .master-board { grid-column:1; grid-row:1; margin:0; padding:4px; background:transparent; border:0 }
     #game-grid .game-right { grid-column:2; grid-row:1; padding-top:74px }
+    #game-grid .game-right.two-cards { padding-top:66px }
     .master-col .col-hdr { padding:5px 0; border:0; border-radius:5px; color:#fff!important; font-size:15px }
     .master-col:nth-child(1) .col-hdr { background:var(--B) }
     .master-col:nth-child(2) .col-hdr { background:var(--I) }
@@ -173,6 +174,15 @@
     .card-cell.marked { border-color:#c93636; background:#c93636; color:#fff }
     .card-cell.free { border-color:var(--B); background:var(--B); color:#fff; font-size:20px }
     .player-cards { display:grid; min-width:0; gap:9px; margin:0 }
+    .player-cards.two-cards { gap:5px }
+    .player-cards.two-cards .owned-card { padding:4px; border-radius:9px }
+    .player-cards.two-cards .card-hdr { gap:2px; margin-bottom:2px }
+    .player-cards.two-cards .card-hdr span { padding:3px 1px; border-radius:4px; font-size:13px }
+    .player-cards.two-cards .card-row { gap:2px; margin-bottom:2px }
+    .player-cards.two-cards .card-cell { aspect-ratio:2; border-radius:5px; font-size:clamp(11px,3vw,17px) }
+    .player-cards.two-cards .card-cell.free { font-size:13px }
+    .player-cards.two-cards .bingo-btn { min-height:34px; padding:4px 32px 4px 4px; font-size:15px }
+    #game-grid .player-cards.two-cards .bingo-btn { min-height:34px }
     .owned-card { min-width:0; margin:0; padding:8px; border:1px solid #d9dce5; border-radius:14px 14px 0 0; background:#fff; box-shadow:0 2px 8px #17203312 }
     .owned-card .bingo-btn { position:relative; min-height:48px; margin:0; padding:8px 40px 8px 8px; border-radius:0 0 14px 14px; background:#2d4dce; color:#fff; font-size:20px; font-style:italic }
     .owned-card .bingo-btn:disabled { opacity:1 }
@@ -507,6 +517,8 @@ function renderLobbyStats(room) {
 function renderCard() {
   const wrap = $("playerCard");
   wrap.replaceChildren();
+  wrap.classList.toggle("two-cards", state.cards.length === 2);
+  wrap.parentElement.classList.toggle("two-cards", state.cards.length === 2);
   if (!state.cards.length) {
     wrap.classList.add("watching-only");
     wrap.textContent = "Watching this round — join the next lobby to buy a card.";
