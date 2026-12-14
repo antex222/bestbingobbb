@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { makeCard, makeCardForNumber, hasBingo, cardPurchaseError } = require("../lib/game");
+const { MAX_CARD_NUMBER, makeCard, makeCardForNumber, hasBingo, getWinningCells, cardPurchaseError } = require("../lib/game");
 
 test("makeCard creates 25 cells with a free center and valid column ranges", () => {
   const card = makeCard();
@@ -20,6 +20,7 @@ test("hasBingo detects a row", () => {
   card.splice(0, 5, 1, 2, 3, 4, 5);
   card[12] = "FREE";
   assert.equal(hasBingo(card, [1, 2, 3, 4, 5]), true);
+  assert.deepEqual(getWinningCells(card, [1, 2, 3, 4, 5]), [0, 1, 2, 3, 4]);
 });
 
 test("hasBingo detects the free-center diagonal", () => {
@@ -52,6 +53,36 @@ test("makeCardForNumber creates a reproducible 25-cell card", () => {
   assert.equal(first[12], "FREE");
 });
 
+test("card numbers 1 through 600 produce unique standard 75-ball layouts", () => {
+  const layouts = new Set();
+  const ranges = [[1, 15], [16, 30], [31, 45], [46, 60], [61, 75]];
+
+  for (let cardNo = 1; cardNo <= MAX_CARD_NUMBER; cardNo += 1) {
+    const card = makeCardForNumber(cardNo);
+    assert.equal(card.length, 25);
+    assert.equal(card[12], "FREE");
+    layouts.add(JSON.stringify(card));
+
+    for (let column = 0; column < 5; column += 1) {
+      const values = [];
+      for (let row = 0; row < 5; row += 1) {
+        const value = card[row * 5 + column];
+        if (value !== "FREE") values.push(value);
+      }
+
+      assert.equal(values.length, column === 2 ? 4 : 5);
+      assert.equal(new Set(values).size, values.length);
+      assert.ok(values.every((value) =>
+        value >= ranges[column][0] && value <= ranges[column][1]
+      ));
+      assert.deepEqual(values, [...values].sort((a, b) => a - b));
+    }
+  }
+
+  assert.equal(layouts.size, MAX_CARD_NUMBER);
+  assert.throws(() => makeCardForNumber(601), /between 1 and 600/);
+});
+
 test("a player can buy a second distinct card but no third card", () => {
   const owned = [{ cardNo: 12 }];
   assert.equal(cardPurchaseError(18, owned, new Set([12]), 100), null);
@@ -61,4 +92,6 @@ test("a player can buy a second distinct card but no third card", () => {
 test("card purchase rejects an unavailable or out-of-range card", () => {
   assert.match(cardPurchaseError(12, [], new Set([12]), 100), /just taken/);
   assert.match(cardPurchaseError(101, [], new Set(), 100), /between 1 and 100/);
+  assert.equal(cardPurchaseError(600, [], new Set(), MAX_CARD_NUMBER), null);
+  assert.match(cardPurchaseError(601, [], new Set(), MAX_CARD_NUMBER), /between 1 and 600/);
 });
