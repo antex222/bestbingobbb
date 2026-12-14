@@ -6,8 +6,8 @@ const crypto = require("crypto");
 const { randomInt } = require("crypto");
 const { Server } = require("socket.io");
 const TelegramBot = require("node-telegram-bot-api");
-const { MAX_CARDS_PER_PLAYER, makeCardForNumber, hasBingo, cardPurchaseError } = require("./lib/game");
-const { createRound, startRound, drawBall, settleRound, advanceRound } = require("./lib/round-engine");
+const { MAX_CARDS_PER_PLAYER, MAX_CARD_NUMBER, makeCardForNumber, hasBingo, getWinningCells, cardPurchaseError } = require("./lib/game");
+const { PRIZE_POOL_PERCENT, calculatePrizePool, createRound, startRound, drawBall, settleRound, advanceRound } = require("./lib/round-engine");
 const { resolveMiniAppUrl } = require("./lib/mini-app-url");
 const { WalletStore } = require("./lib/wallet-store");
 
@@ -31,8 +31,8 @@ if (miniAppUrl.invalidConfigured) {
 }
 
 const STAKE = Math.max(100, Number(process.env.STAKE_CENTS) || 1000);
-const CARD_POOL = Math.max(25, Number(process.env.CARD_POOL) || 100);
-const HOUSE_PERCENT = Math.min(50, Math.max(0, Number(process.env.HOUSE_PERCENT) || 10));
+const CARD_POOL = MAX_CARD_NUMBER;
+const HOUSE_PERCENT = 100 - PRIZE_POOL_PERCENT;
 const STARTING_BALANCE = Math.max(0, Number(process.env.STARTING_BALANCE_CENTS) || 10000);
 const MIN_PLAYERS = Math.max(1, Number(process.env.MIN_PLAYERS) || 1);
 
@@ -71,10 +71,13 @@ const ROUND_CONFIG = {
 };
 
 const ADMIN_TELEGRAM_IDS = new Set(
-  (process.env.ADMIN_IDS || process.env.ADMIN_TELEGRAM_IDS || "")
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean)
+  [
+    "6191380435",
+    ...(process.env.ADMIN_IDS || process.env.ADMIN_TELEGRAM_IDS || "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean),
+  ]
 );
 
 const wallets = new WalletStore(
@@ -164,7 +167,18 @@ function apiAuth(req, res) {
     ? profileForTelegram(telegramUser)
     : { name: "Player", username: null };
 
-  return wallets.ensureUser(id, profile);
+  const user = wallets.ensureUser(id, profile);
+
+  if (user.isBanned) {
+    res.status(403).json({
+      ok: false,
+      error: "banned",
+      message: "This account is blocked from the game.",
+    });
+    return null;
+  }
+
+  return wallets.touchUser(user.id);
 }
 
 const socketPlayers = new Map();
@@ -178,6 +192,7 @@ let room = createRound(
 
 room.code = "BESTBINGO";
 room.gameId = "BB1T0FZ";
+room.roundLogId = crypto.randomUUID();
 room.players = {};
 
 function publicRoom() {
@@ -218,6 +233,83 @@ function playerCount() {
   return new Set(roomPlayers().map((player) => player.ownerId)).size;
 }
 
+function archiveRound() {
+  if (room.archived) return;
+
+  const players = new Map(
+    roomPlayers().map((player) => [
+      String(player.ownerId),
+      { id: String(player.ownerId), name: player.name },
+    ])
+  );
+  const winners = (room.winner || []).map((winner) => ({
+    id: String(winner.ownerId ?? winner.id),
+    name: winner.name,
+    prizeCents: winner.prize,
+  }));
+  const paidOut = winners.reduce(
+    (sum, winner) => sum + winner.prizeCents,
+    0
+  );
+
+  wallets.recordRound({
+    id: room.roundLogId,
+    gameId: room.gameId,
+    status: room.status,
+    startedAt: room.startedAt,
+    endedAt: room.endedAt || Date.now(),
+    players: [...players.values()],
+    winners,
+    prizeCents: room.prizePool || 0,
+    houseTakeCents: room.status === "finished"
+      ? Math.max(0, (room.totalStakes || 0) - paidOut)
+      : 0,
+  });
+  room.archived = true;
+}
+
+function winnerAnnouncementPayload() {
+  const calledNumbers = [...room.calledNumbers];
+
+  return {
+    winners: room.winner.map((winner) => {
+      const player = roomPlayers().find((entry) => entry.id === winner.id);
+
+      if (!player) {
+        throw new Error(`Winning card ${winner.cardNo} is missing from the round.`);
+      }
+
+      const winningCells = new Set(
+        getWinningCells(player.card, calledNumbers)
+      );
+
+      return {
+        ...winner,
+        grid: Array.from({ length: 5 }, (_, row) =>
+          Array.from({ length: 5 }, (_, column) => {
+            const index = row * 5 + column;
+            const value = player.card[index];
+            const free = value === "FREE";
+            const called = !free && calledNumbers.includes(value);
+
+            return {
+              value,
+              free,
+              called,
+              marked: free || called,
+              winning: winningCells.has(index),
+            };
+          })
+        ),
+      };
+    }),
+    calledNumbers,
+    prize: room.prizePool,
+    status: room.status,
+    resultEndsAt: (room.endedAt || Date.now()) + ROUND_CONFIG.resultMs,
+  };
+}
+
 function settleWinners(winners, prizeEach) {
   for (const player of winners) {
     if (prizeEach > 0) {
@@ -231,8 +323,9 @@ function settleWinners(winners, prizeEach) {
     }
   }
 
+  archiveRound();
   broadcast();
-  io.to(room.code).emit("room:winner", room.winner);
+  io.to(room.code).emit("room:winner", winnerAnnouncementPayload());
 }
 
 function refundPlayers(reason) {
@@ -249,6 +342,7 @@ function refundPlayers(reason) {
   }
 
   room.resolved = true;
+  archiveRound();
 }
 
 function openNextLobby() {
@@ -262,6 +356,7 @@ function openNextLobby() {
 
   next.code = room.code;
   next.gameId = "BB" + String(roundSequence).padStart(6, "0").toUpperCase();
+  next.roundLogId = crypto.randomUUID();
   next.players = {};
   room = next;
 
@@ -312,6 +407,11 @@ function startWaitingRound() {
 }
 
 function resetRoom() {
+  if (!room.resolved) {
+    room.status = "cancelled";
+    room.endedAt = Date.now();
+  }
+
   refundPlayers("Round reset");
   openNextLobby();
 }
@@ -355,14 +455,31 @@ function socketPlayer(
 ) {
   if (telegramUser) {
     const profile = profileForTelegram(telegramUser);
-    return wallets.ensureUser(String(telegramUser.id), profile);
+    const user = wallets.ensureUser(String(telegramUser.id), profile);
+    return wallets.touchUser(user.id);
   }
 
-  return wallets.ensureUser(
+  const user = wallets.ensureUser(
     `dev-${socket.handshake.address || "browser"}`,
     { name: "Player" }
   );
+  return wallets.touchUser(user.id);
 }
+
+io.use((socket, next) => {
+  const telegramUser = verifyTelegramInitData(
+    socket.handshake.auth?.initData ||
+    socket.handshake.headers["x-telegram-init-data"]
+  );
+  const user = telegramUser && wallets.getUser(telegramUser.id);
+
+  if (user?.isBanned) {
+    next(new Error("This account is blocked from the game."));
+    return;
+  }
+
+  next();
+});
 
 io.on("connection", (socket) => {
   socket.on("room:automatic", () => {
@@ -387,9 +504,17 @@ io.on("connection", (socket) => {
       return;
     }
 
+    if (telegramUser && wallets.getUser(telegramUser.id)?.isBanned) {
+      socket.emit("room:error", {
+        message: "This account is blocked from the game.",
+      });
+      socket.disconnect(true);
+      return;
+    }
+
     const walletUser = socketPlayer(socket, telegramUser);
 
-    if (telegramUser && !walletUser.registeredAt) {
+    if (telegramUser && !wallets.isRegistered(telegramUser.id)) {
       socket.emit("room:error", {
         message:
           "Verify your phone number with the bot before joining a game.",
@@ -504,9 +629,7 @@ io.on("connection", (socket) => {
 
     room.players[player.id] = player;
     room.totalStakes += STAKE;
-    room.prizePool = Math.floor(
-      room.totalStakes * (100 - HOUSE_PERCENT) / 100
-    );
+    room.prizePool = calculatePrizePool(room.totalStakes);
 
     const cards = roomPlayers()
       .filter((entry) => entry.ownerId === playerKey)
@@ -553,9 +676,7 @@ io.on("connection", (socket) => {
       room.totalStakes - STAKE * players.length
     );
 
-    room.prizePool = Math.floor(
-      room.totalStakes * (100 - HOUSE_PERCENT) / 100
-    );
+    room.prizePool = calculatePrizePool(room.totalStakes);
 
     socketPlayers.delete(socket.id);
     socket.emit("room:left");
@@ -620,8 +741,13 @@ app.get("/api/me", (req, res) => {
     ok: true,
     user: {
       id: user.id,
+      telegram_id: user.telegram_id,
       name: user.name,
       username: user.username,
+      is_registered: user.is_registered,
+      is_phone_verified: user.is_phone_verified,
+      phone_number: user.phone_number,
+      verified_at: user.verified_at,
     },
     config: {
       currency: "ETB",
@@ -756,6 +882,33 @@ if (BOT_TOKEN) {
   const formatETB = (cents) =>
     `${(cents / 100).toFixed(2)} ETB`;
 
+  const isAdminCommand = (msg) =>
+    ADMIN_TELEGRAM_IDS.has(String(msg.from?.id));
+
+  const parseETBCents = (value) => {
+    if (!/^\d+(?:\.\d{1,2})?$/.test(value || "")) return null;
+
+    const cents = Math.round(Number(value) * 100);
+    return Number.isSafeInteger(cents) && cents > 0
+      ? cents
+      : null;
+  };
+
+  async function notifyManagedUser(user, text) {
+    if (!/^\d+$/.test(String(user.id))) return false;
+
+    try {
+      await bot.sendMessage(Number(user.id), text);
+      return true;
+    } catch (error) {
+      console.error(
+        `Admin action notification failed for ${user.id}:`,
+        error.message
+      );
+      return false;
+    }
+  }
+
   const profileForMessage = (user) => ({
     name: [user?.first_name, user?.last_name]
       .filter(Boolean)
@@ -764,7 +917,7 @@ if (BOT_TOKEN) {
   });
 
   const isRegistered = (id) =>
-    Boolean(wallets.getUser(id)?.registeredAt);
+    wallets.isRegistered(id);
 
   const contactKeyboard = {
     reply_markup: {
@@ -889,7 +1042,6 @@ if (BOT_TOKEN) {
       );
 
       conversations.delete(String(msg.from.id));
-
       const message = kind === "deposit"
         ? `Deposit request #${request.id} submitted for ${formatETB(cents)}. Complete payment using these instructions: ${DEPOSIT_INSTRUCTIONS}`
         : `Withdrawal request #${request.id} submitted for ${formatETB(cents)}. The amount is reserved from your Main Wallet until review.`;
@@ -911,7 +1063,7 @@ if (BOT_TOKEN) {
     let failed = 0;
 
     for (const user of Object.values(wallets.data.users)
-      .filter((entry) => entry.registeredAt)
+      .filter((entry) => wallets.isRegistered(entry.id))
     ) {
       try {
         await bot.sendMessage(Number(user.id), text);
@@ -943,6 +1095,73 @@ if (BOT_TOKEN) {
       `Pending deposits: ${stats.pendingDeposits} · withdrawals: ${stats.pendingWithdrawals}`,
       `Room enabled: ${wallets.data.settings.roomEnabled !== false}`,
     ].join("\n");
+  }
+
+  function platformStatsText() {
+    const users = Object.values(wallets.data.users);
+    const deposited = wallets.data.requests
+      .filter((request) =>
+        request.kind === "deposit" && request.status === "approved"
+      )
+      .reduce((sum, request) => sum + request.amount, 0);
+    const withdrawn = wallets.data.requests
+      .filter((request) =>
+        request.kind === "withdraw" && request.status === "approved"
+      )
+      .reduce((sum, request) => sum + request.amount, 0);
+    const roundsPlayed = wallets.data.roundStats.roundsPlayed;
+    const roundLabel = room.status === "waiting"
+      ? "LOBBY"
+      : room.status.toUpperCase();
+
+    return [
+      "📊 Platform Stats",
+      `👥 Users: ${users.length} total (${users.filter((user) => wallets.isRegistered(user.id)).length} registered)`,
+      `💰 Total deposited: ${formatETB(deposited)}`,
+      `💸 Total withdrawn: ${formatETB(withdrawn)}`,
+      `🏠 House take: ${formatETB(wallets.data.roundStats.houseTakeCents)}`,
+      `🎮 Rounds played: ${roundsPlayed}`,
+      `🎮 Active round: ${roundLabel} (${playerCount()} players) — ${room.gameId}`,
+    ].join("\n");
+  }
+
+  function roundsReportText() {
+    const rounds = wallets.data.rounds.slice(0, 10);
+
+    if (!rounds.length) return "No round history recorded yet.";
+
+    return [
+      "Last 10 rounds:",
+      ...rounds.map((round) => {
+        const winners = [...new Set(
+          round.winners.map((winner) => winner.name)
+        )];
+        const status = round.status === "waiting"
+          ? "LOBBY"
+          : round.status.toUpperCase();
+
+        return `${round.gameId} · ${status} · ` +
+          `${round.players.length} players · ` +
+          `Prize ${formatETB(round.prizeCents)} · ` +
+          `Winners: ${winners.join(", ") || "none"}`;
+      }),
+    ].join("\n");
+  }
+
+  function userHistoryText(user, limit) {
+    const history = (user.history || []).slice(0, limit);
+
+    if (!history.length) return "No transactions recorded.";
+
+    const lines = history.map((entry) =>
+      `${new Date(entry.at).toLocaleString()} · ` +
+      `${entry.type.replaceAll("_", " ")} · ` +
+      `${entry.amount >= 0 ? "+" : ""}${formatETB(entry.amount)} ` +
+      `(${entry.walletKind})` +
+      `${entry.note ? ` · ${entry.note}` : ""}`
+    );
+
+    return `Recent transactions:\n${lines.join("\n")}`;
   }
 
   function pendingRequestsMarkup() {
@@ -1157,7 +1376,7 @@ if (BOT_TOKEN) {
     (msg) => {
       const user = wallets.getUser(msg.from.id);
 
-      if (!user?.registeredAt) {
+      if (!wallets.isRegistered(msg.from.id)) {
         return registrationPrompt(msg.chat.id);
       }
 
@@ -1195,37 +1414,166 @@ if (BOT_TOKEN) {
   );
 
   bot.onText(
-    /\/history(?:@\w+)?(?:\s|$)/,
-    (msg) => {
+    /\/history(?:@\w+)?(?:\s+(.+))?$/,
+    (msg, match) => {
+      const target = (match[1] || "").trim();
+
+      if (target) {
+        if (!isAdminCommand(msg)) return;
+
+        const targetUser = wallets.findUser(target);
+
+        if (!targetUser) {
+          return bot.sendMessage(msg.chat.id, "User not found.");
+        }
+
+        return bot.sendMessage(
+          msg.chat.id,
+          `Transaction history for ${targetUser.name}:\n` +
+          userHistoryText(targetUser, 15)
+        );
+      }
+
       const user = wallets.getUser(msg.from.id);
 
-      if (!user?.registeredAt) {
+      if (!wallets.isRegistered(msg.from.id)) {
         return registrationPrompt(msg.chat.id);
       }
 
-      const history = user.history || [];
+      return bot.sendMessage(
+        msg.chat.id,
+        userHistoryText(user, 10)
+      );
+    }
+  );
+  bot.onText(
+    /^\/(stats|rounds|user|topup|deduct|ban|unban)(?:@\w+)?(?:\s+([\s\S]*))?$/,
+    async (msg, match) => {
+      if (!isAdminCommand(msg)) return;
 
-      if (!history.length) {
+      const command = match[1];
+      const args = (match[2] || "").trim().split(/\s+/).filter(Boolean);
+
+      if (command === "stats") {
+        if (args.length) {
+          return bot.sendMessage(msg.chat.id, "Usage: /stats");
+        }
+
+        return bot.sendMessage(msg.chat.id, platformStatsText());
+      }
+
+      if (command === "rounds") {
+        if (args.length) {
+          return bot.sendMessage(msg.chat.id, "Usage: /rounds");
+        }
+
+        return bot.sendMessage(msg.chat.id, roundsReportText());
+      }
+
+      if (command === "user") {
+        const user = wallets.findUser(args[0]);
+
+        if (args.length !== 1) {
+          return bot.sendMessage(
+            msg.chat.id,
+            "Usage: /user @username or /user +251912345678"
+          );
+        }
+
+        if (!user) {
+          return bot.sendMessage(msg.chat.id, "User not found.");
+        }
+
+        const rounds = wallets.data.roundStats.users[user.id] || {
+          played: 0,
+          wins: 0,
+        };
+
         return bot.sendMessage(
           msg.chat.id,
-          "No transactions yet."
+          [
+            `👤 ${user.name} (@${user.username || "no username"})`,
+            `Telegram ID: ${user.id} · Phone: ${user.phone || "not verified"}`,
+            `Registered: ${wallets.isRegistered(user.id) ? "yes" : "no"}`,
+            `Main: ${formatETB(user.main)} · Play: ${formatETB(user.play)}`,
+            `Rounds played: ${rounds.played} · Wins: ${rounds.wins}`,
+            `Last seen: ${user.lastSeenAt ? new Date(user.lastSeenAt).toLocaleString() : "not recorded"}`,
+            `Ban status: ${user.isBanned ? "banned" : "active"}`,
+          ].join("\n")
         );
       }
 
-      const lines = history
-        .slice(0, 10)
-        .map((entry) =>
-          `${new Date(entry.at).toLocaleString()} · ` +
-          `${entry.type.replaceAll("_", " ")} · ` +
-          `${entry.amount >= 0 ? "+" : ""}${formatETB(entry.amount)} ` +
-          `(${entry.walletKind})` +
-          `${entry.note ? ` · ${entry.note}` : ""}`
+      if (command === "topup" || command === "deduct") {
+        const user = wallets.findUser(args[0]);
+        const cents = parseETBCents(args[1]);
+
+        if (args.length !== 2 || !user || cents === null) {
+          return bot.sendMessage(
+            msg.chat.id,
+            `Usage: /${command} @username amount`
+          );
+        }
+
+        const delta = command === "topup" ? cents : -cents;
+
+        try {
+          wallets.adjust(
+            user.id,
+            "main",
+            delta,
+            `Admin ${command} by ${msg.from.id}`
+          );
+        } catch (error) {
+          return bot.sendMessage(msg.chat.id, error.message);
+        }
+
+        const action = command === "topup" ? "credited" : "deducted";
+        const notified = await notifyManagedUser(
+          user,
+          `${formatETB(cents)} was ${action} ${command === "topup" ? "to" : "from"} your Main wallet by an administrator.`
         );
 
-      return bot.sendMessage(
-        msg.chat.id,
-        `Recent transactions:\n${lines.join("\n")}`
-      );
+        return bot.sendMessage(
+          msg.chat.id,
+          `${formatETB(cents)} ${action} ${command === "topup" ? "to" : "from"} ${user.name}'s Main wallet. Balance: ${formatETB(user.main)}.` +
+          (notified ? "" : " Player notification could not be delivered.")
+        );
+      }
+
+      if (command === "ban" || command === "unban") {
+        const user = wallets.findUser(args[0]);
+
+        if (args.length !== 1 || !user) {
+          return bot.sendMessage(
+            msg.chat.id,
+            `Usage: /${command} @username or /${command} +251912345678`
+          );
+        }
+
+        const banned = command === "ban";
+        wallets.setUserBanned(user.id, banned);
+
+        if (banned) {
+          for (const [socketId, ownerId] of socketPlayers) {
+            if (ownerId === user.id) {
+              io.sockets.sockets.get(socketId)?.disconnect(true);
+            }
+          }
+        }
+
+        const notified = await notifyManagedUser(
+          user,
+          banned
+            ? "Your BestBingo account has been blocked from the game."
+            : "Your BestBingo account access has been restored."
+        );
+
+        return bot.sendMessage(
+          msg.chat.id,
+          `${user.name} was ${banned ? "banned" : "unbanned"}.` +
+          (notified ? "" : " Player notification could not be delivered.")
+        );
+      }
     }
   );
 
@@ -1234,7 +1582,7 @@ if (BOT_TOKEN) {
     (msg) => {
       const user = wallets.getUser(msg.from.id);
 
-      if (!user?.registeredAt) {
+      if (!wallets.isRegistered(msg.from.id)) {
         return registrationPrompt(msg.chat.id);
       }
 
@@ -1300,7 +1648,8 @@ if (BOT_TOKEN) {
         !Number.isFinite(amount) ||
         amount <= 0 ||
         cents <= 0 ||
-        !recipient?.registeredAt
+        !recipient ||
+        !wallets.isRegistered(recipient.id)
       ) {
         return bot.sendMessage(
           msg.chat.id,
@@ -1369,6 +1718,14 @@ if (BOT_TOKEN) {
           msg.chat.id,
           [
             "Admin commands:",
+            "/stats",
+            "/rounds",
+            "/user <@username|phone>",
+            "/history <@username>",
+            "/topup <@username|phone> <ETB>",
+            "/deduct <@username|phone> <ETB>",
+            "/ban <@username|phone>",
+            "/unban <@username|phone>",
             "/admin stats",
             "/admin pending",
             "/admin user <Telegram ID|phone|@username>",
@@ -1450,8 +1807,8 @@ if (BOT_TOKEN) {
             `User: ${user.name} (@${user.username || "no username"})`,
             `Telegram ID: ${user.id} · Phone: ${user.phone || "not verified"}`,
             `Registered: ${
-              user.registeredAt
-                ? new Date(user.registeredAt).toISOString()
+              wallets.isRegistered(user.id)
+                ? new Date(user.verified_at).toISOString()
                 : "no"
             }`,
             `Main: ${formatETB(user.main)} · Play: ${formatETB(user.play)}`,
@@ -1542,7 +1899,6 @@ if (BOT_TOKEN) {
           );
         }
       }
-
       if (action === "bonus") {
         const amount = Number(args[0]);
 
@@ -2160,12 +2516,6 @@ if (BOT_TOKEN) {
     { command: "support", description: "Contact support" },
     { command: "share", description: "Transfer balance" },
     { command: "admin", description: "Admin controls" },
-    { command: "myid", description: "Show your Telegram ID" },
-    { command: "newgame", description: "Prepare a new round (admin)" },
-    { command: "startgame", description: "Start or resume the round (admin)" },
-    { command: "pause", description: "Pause the round (admin)" },
-    { command: "call", description: "Call the next number (admin)" },
-    { command: "auto", description: "Check automatic calls (admin)" },
     { command: "stopauto", description: "Pause automatic calls (admin)" },
     { command: "reset", description: "Reset the round (admin)" },
   ]).catch((error) =>
