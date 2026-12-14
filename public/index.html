@@ -33,6 +33,7 @@
     #soundButton { min-width:36px; padding:6px 9px; font-size:16px }
     #connection { padding:5px 8px; border-radius:999px; background:var(--card); color:var(--muted); font-size:10px }
     #view { flex:1; min-height:0; overflow-y:auto; padding:12px }
+    #view.lobby-view { display:flex; flex-direction:column; overflow:hidden; padding:8px 10px max(8px,env(safe-area-inset-bottom)) }
     #view::-webkit-scrollbar { width:3px }
     #view::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px }
     .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px; box-shadow:0 8px 24px #0002 }
@@ -202,6 +203,10 @@
     .primary,.gold { background:var(--B); color:#fff }
     #message { background:var(--bg); color:#2d4dce }
     .lobby { padding:12px; border:0; border-radius:18px; box-shadow:none }
+    #view.lobby-view #lobby { display:flex; flex:1; min-height:0; flex-direction:column; overflow:hidden; padding:8px 10px 0 }
+    #view.lobby-view #lobby h2,#view.lobby-view #lobby p,#view.lobby-view .lobby-stats { flex-shrink:0 }
+    #view.lobby-view #lobby h2 { margin:2px 0; font-size:18px }
+    #view.lobby-view #lobby p { margin:2px 0 6px }
     .lobby h2 { margin:4px 0; color:#202635; font-size:20px }
     .lobby-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; margin:10px 0 12px }
     .lobby-stat { display:flex; min-width:0; min-height:54px; flex-direction:column; justify-content:center; padding:6px; border:1px solid #465163; border-radius:12px; background:#344052; color:#fff; text-align:center }
@@ -213,15 +218,33 @@
     .lobby-stat.balance-stat { background:#4ba15d; border-color:#4ba15d }
     .lobby-stat.balance-stat small { color:#d5f0d9 }
     .card-picker { max-height:none; grid-template-columns:repeat(8,minmax(0,1fr)); gap:6px; margin:10px 0 14px; padding:0 }
-    .card-picker button { aspect-ratio:1.45; border:0; border-radius:999px; background:#fff; box-shadow:0 2px 6px #18253b16; font-size:15px; font-weight:850 }
+    #view.lobby-view .card-picker { --picker-row:min(calc((min(100vw,760px) - 79px) / 8 / 1.45),max(10px,calc((100dvh - 501px) / 10))); flex:1 1 calc(10 * var(--picker-row) + 47px); min-height:0; height:calc(10 * var(--picker-row) + 47px); max-height:calc(10 * var(--picker-row) + 47px); grid-auto-rows:var(--picker-row); align-content:start; gap:5px; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; margin:4px 0 2px; padding:2px 2px 0; scrollbar-width:thin }
+    .card-picker button { aspect-ratio:1; min-height:0; padding:0; border:0; border-radius:6px; background:var(--card); color:var(--text); font-size:11px; font-weight:700 }
+    #view.lobby-view .card-picker button { height:100%; aspect-ratio:auto; border-radius:999px; background:#fff; box-shadow:0 2px 6px #18253b16; font-size:clamp(9px,calc(var(--picker-row) * .55),15px); font-weight:850 }
     .card-picker button:disabled,.card-picker button.taken { background:#d9deea; color:#aeb6c8 }
     .card-picker button.pending { background:#f6d775; color:#604c10 }
     .card-picker button.sel { background:#2d4dce; color:#fff; transform:none }
     .ticket-slots { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; margin:10px -12px 0; padding:16px; border-radius:24px 24px 0 0; background:#fff; box-shadow:0 -4px 18px #17203312 }
-    .ticket-slot { display:flex; min-height:100px; flex-direction:column; align-items:center; justify-content:center; gap:8px; border:1px dashed #b9c1d1; border-radius:20px; background:#f1f2f6; color:#9aa3b5 }
+    #view.lobby-view .ticket-slots { flex:0 0 clamp(142px,25dvh,190px); min-height:0; margin:auto -10px 0; padding:10px; gap:8px; overflow:hidden; border-radius:22px 22px 0 0 }
+    .ticket-slot { display:flex; min-width:0; min-height:100px; flex-direction:column; align-items:center; justify-content:center; gap:8px; border:1px dashed #b9c1d1; border-radius:20px; background:#f1f2f6; color:#9aa3b5 }
+    #view.lobby-view .ticket-slot { min-height:0; padding:5px; border-radius:16px }
     .ticket-slot b { font-size:28px; line-height:1 }
     .ticket-slot strong { font-size:12px; letter-spacing:.04em }
     .ticket-slot.selected { border-style:solid; border-color:#2d4dce; color:#2d4dce }
+    .ticket-card-preview { display:flex; width:100%; height:100%; min-height:0; flex-direction:column; gap:4px }
+    .ticket-card-title { flex:0 0 auto; overflow:hidden; color:#202635; font-size:12px; font-weight:850; text-overflow:ellipsis; white-space:nowrap }
+    .ticket-card-grid { display:grid; flex:1; min-height:0; grid-template-columns:repeat(5,minmax(0,1fr)); grid-template-rows:repeat(6,minmax(0,1fr)); gap:2px }
+    .ticket-card-cell { display:flex; min-width:0; align-items:center; justify-content:center; overflow:hidden; border-radius:3px; background:#e9ebf1; color:#202635; font-size:clamp(8px,2.7vw,12px); font-weight:750 }
+    .ticket-card-cell.heading { color:#fff; font-style:italic }
+    .ticket-card-cell.heading:nth-child(1) { background:var(--B) }
+    .ticket-card-cell.heading:nth-child(2) { background:var(--I) }
+    .ticket-card-cell.heading:nth-child(3) { background:var(--N) }
+    .ticket-card-cell.heading:nth-child(4) { background:var(--G) }
+    .ticket-card-cell.heading:nth-child(5) { background:var(--O) }
+    .ticket-card-cell.free { background:var(--B); color:#fff }
+    #view.lobby-view .ticket-slot.empty { background:#f1f2f6 }
+    #view.lobby-view .ticket-slot.empty b { font-size:25px }
+    #view.lobby-view .ticket-slot.empty strong { font-size:11px }
     .winner-overlay { position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; padding:18px; background:#111827b8 }
     .winner-sheet { position:relative; width:min(100%,560px); max-height:90vh; overflow:auto; padding:24px 18px 18px; border:5px solid #f0cc48; border-radius:30px; background:#fff; color:#202635; text-align:center; box-shadow:0 12px 35px #0004 }
     .winner-close { position:absolute; top:8px; right:12px; width:34px; height:34px; border:0; border-radius:50%; background:#f0f1f6; color:#555d6b; font-size:24px }
@@ -415,14 +438,42 @@ function updateTicketSlots() {
   const pending = [...state.pendingCards];
   for (let index = 0; index < 2; index += 1) {
     const slot = $(`ticketSlot${index + 1}`);
-    const label = slot.querySelector("strong");
     const cardNo = owned[index] ?? pending[index - owned.length];
-    const isOwned = index < owned.length;
-    const isPending = !isOwned && cardNo !== undefined;
+    const ticket = state.cards[index];
+    slot.replaceChildren();
     slot.classList.toggle("selected", cardNo !== undefined);
-    label.textContent = cardNo === undefined
-      ? `SLOT ${index + 1} EMPTY`
-      : `CARD #${cardNo} ${isOwned ? "OWNED" : isPending ? "RESERVING…" : "SELECTED"}`;
+    slot.classList.toggle("empty", cardNo === undefined);
+    if (ticket) {
+      const preview = document.createElement("div");
+      preview.className = "ticket-card-preview";
+      const title = document.createElement("strong");
+      title.className = "ticket-card-title";
+      title.textContent = `ካርቴላ #${ticket.cardNo}`;
+      preview.appendChild(title);
+      const grid = document.createElement("div");
+      grid.className = "ticket-card-grid";
+      for (const letter of bingoLetters) {
+        const heading = document.createElement("span");
+        heading.className = "ticket-card-cell heading";
+        heading.textContent = letter;
+        grid.appendChild(heading);
+      }
+      for (const number of ticket.card) {
+        const cell = document.createElement("span");
+        cell.className = `ticket-card-cell${number === "FREE" ? " free" : ""}`;
+        cell.textContent = number === "FREE" ? "★" : number;
+        if (number === "FREE") cell.setAttribute("aria-label", "Free space");
+        grid.appendChild(cell);
+      }
+      preview.appendChild(grid);
+      slot.appendChild(preview);
+    } else {
+      const icon = document.createElement("b");
+      icon.textContent = "＋";
+      const label = document.createElement("strong");
+      label.textContent = cardNo === undefined ? `SLOT ${index + 1} EMPTY` : `CARD #${cardNo} RESERVING…`;
+      slot.append(icon, label);
+    }
   }
 }
 
@@ -439,6 +490,7 @@ function renderRoom(room) {
   }
   const previous = state.room?.calledNumbers?.at(-1);
   state.room = room;
+  $("view").classList.toggle("lobby-view", room.status === "waiting");
   document.querySelector(".brand .metrics").classList.toggle("hidden", room.status === "waiting" && !state.joined);
   renderLobbyStats(room);
   if (previousStatus === "waiting" && room.status === "playing") {
