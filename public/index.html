@@ -445,7 +445,7 @@ function buildPicker(room) {
 function updateTicketSlots() {
   const owned = state.cards.map(({ cardNo }) => cardNo);
   const pending = [...state.pendingCards];
-  for (let index = 0; index < 2; index++) {
+  for (let index = 0; index < 2; index += 1) {
     const slot = $(`ticketSlot${index + 1}`);
     const cardNo = owned[index] ?? pending[index - owned.length];
     const ticket = state.cards[index];
