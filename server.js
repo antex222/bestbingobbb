@@ -521,7 +521,6 @@ io.on("connection", (socket) => {
       });
       return;
     }
-
     const playerKey = String(walletUser.id);
     const existing = roomPlayers().filter(
       (player) => player.ownerId === playerKey
@@ -1042,6 +1041,7 @@ if (BOT_TOKEN) {
       );
 
       conversations.delete(String(msg.from.id));
+
       const message = kind === "deposit"
         ? `Deposit request #${request.id} submitted for ${formatETB(cents)}. Complete payment using these instructions: ${DEPOSIT_INSTRUCTIONS}`
         : `Withdrawal request #${request.id} submitted for ${formatETB(cents)}. The amount is reserved from your Main Wallet until review.`;
@@ -1057,7 +1057,6 @@ if (BOT_TOKEN) {
       bot.sendMessage(msg.chat.id, error.message);
     }
   }
-
   async function broadcastToUsers(text) {
     let delivered = 0;
     let failed = 0;
@@ -1446,6 +1445,7 @@ if (BOT_TOKEN) {
       );
     }
   );
+
   bot.onText(
     /^\/(stats|rounds|user|topup|deduct|ban|unban)(?:@\w+)?(?:\s+([\s\S]*))?$/,
     async (msg, match) => {
@@ -1576,7 +1576,6 @@ if (BOT_TOKEN) {
       }
     }
   );
-
   bot.onText(
     /\/myref(?:@\w+)?(?:\s|$)/,
     (msg) => {
@@ -1899,6 +1898,7 @@ if (BOT_TOKEN) {
           );
         }
       }
+
       if (action === "bonus") {
         const amount = Number(args[0]);
 
@@ -2246,7 +2246,6 @@ if (BOT_TOKEN) {
       ).catch(() => {});
     }
   });
-
   bot.onText(
     /\/newgame(?:@\w+)?(?:\s|$)/,
     (msg) => {
